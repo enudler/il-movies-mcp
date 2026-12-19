@@ -3,7 +3,7 @@ import test from "node:test";
 import { businessDay, byTitle, findShowtimes, israelNow, matcher, movieDates, prune } from "../src/showtimes.js";
 
 const show = (movie, time, cinema = "פלאנט אילון", extra = {}) => ({ chain: "a", cinema, city: "רמת גן", movie, time, day: businessDay(time), tags: [], book_url: "u", ...extra });
-const source = (name, rows) => ({ name, label: name, showings: async (date, keep) => rows.filter((r) => keep({ name: r.cinema, city: r.city })) });
+const source = (name, rows) => ({ name, label: name, showings: async (date, keep) => rows.filter((r) => keep({ name: r.cinema, city: r.city, lat: r.lat, lng: r.lng })).map(({ lat, lng, ...r }) => r) });
 const NOW = "2026-12-20T18:00";
 
 test("title match ignores quotes, takes word parts and the English slug", () => {
@@ -125,4 +125,17 @@ test("a late show still running after midnight is not reported as new", async ()
 test("a title with no letters or digits is refused, not matched against everything", async () => {
   await assert.rejects(findShowtimes({ movie: "!!" }, [source("a", [show("א", "2026-12-20T20:00")])], NOW), /letter or digit/);
   await assert.rejects(movieDates({ movie: "__" }, [one(() => [])], memory(), NOW), /letter or digit/);
+});
+
+test("near keeps cinemas within the distance, gives km, and drops a cinema with no known place", async () => {
+  const rows = [
+    show("א", "2026-12-20T20:00", "פלאנט אילון", { lat: 32.1, lng: 34.827 }),
+    show("א", "2026-12-20T20:10", "פלאנט חיפה", { lat: 32.79, lng: 35.0 }),
+    show("א", "2026-12-20T20:20", "חדש"),
+  ];
+  const out = await findShowtimes({ near: "32.08,34.78" }, [source("a", rows)], NOW);
+  assert.deepEqual(out.showings.map((s) => [s.cinema, s.km]), [["פלאנט אילון", 5]]);
+  const wide = await findShowtimes({ near: "32.08,34.78", within_km: 100 }, [source("a", rows)], NOW);
+  assert.deepEqual(wide.showings.map((s) => s.km), [5, 82]);
+  assert.ok(!("km" in (await findShowtimes({}, [source("a", rows)], NOW)).showings[0]));
 });

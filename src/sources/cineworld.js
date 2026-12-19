@@ -18,6 +18,8 @@ function chain(name, label, base, tenant) {
       name: c.displayName,
       city: c.addressInfo?.city,
       address: c.addressInfo?.address1,
+      lat: c.latitude,
+      lng: c.longitude,
     }));
 
   async function day(cinema, date) {

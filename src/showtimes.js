@@ -32,6 +32,20 @@ export function byTitle(rows, movie, known = []) {
   return rows.filter((s) => titles.has(fold(s.movie)));
 }
 
+const RAD = Math.PI / 180;
+function kmBetween(a, b) {
+  const h = Math.sin(((b.lat - a.lat) * RAD) / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(((b.lng - a.lng) * RAD) / 2) ** 2;
+  return Math.round(2 * 6371 * Math.asin(Math.sqrt(h)));
+}
+
+/** Which cinemas a question is about: words from the name or city, and a straight-line distance from `near` ("lat,lng"). */
+export function place({ where, near, within_km = 20 }) {
+  const inPlace = where ? matcher(where) : () => true;
+  const [lat, lng] = near?.split(",").map(Number) ?? [];
+  const km = (c) => (near && c.lat != null ? kmBetween({ lat, lng }, c) : undefined);
+  return { km, keep: (label, c) => inPlace(label, c.name, c.city) && (!near || km(c) <= within_km) };
+}
+
 const failures = (results, used) => results.flatMap((r, i) => (r.status === "rejected" ? [{ chain: used[i].name, reason: String(r.reason?.message ?? r.reason) }] : []));
 const tidy = ({ aka, day, sold_out, ...rest }) => ({ ...rest, ...(sold_out && { sold_out }) });
 const HOUR_MS = 3_600_000;
@@ -102,17 +116,18 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   };
 }
 
-export async function findShowtimes({ movie, where, date, chain, after, tag }, sources, now = israelNow()) {
+export async function findShowtimes({ movie, where, near, within_km, date, chain, after, tag }, sources, now = israelNow()) {
   const day = date ?? businessDay(now);
   const from = after ? `${day}T${after}` : day === businessDay(now) ? now : `${day}T00:00`;
   const used = sources.filter((s) => !chain || s.name === chain);
-  const inPlace = where ? matcher(where) : () => true;
-  const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => inPlace(s.label, c.name, c.city))));
+  const { keep, km } = place({ where, near, within_km });
+  const kms = new Map();
+  const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => keep(s.label, c) && (kms.set(c.name, km(c)), true))));
   const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from && (!tag || s.tags.includes(tag.toLowerCase())));
   const named = movie ? byTitle(upcoming, movie, await aliases(sources)) : upcoming;
   const showings = named
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
-    .map(tidy);
+    .map((s) => ({ ...tidy(s), ...(near && { km: kms.get(s.cinema) }) }));
   return {
     date: day,
     showings: showings.slice(0, MAX_ROWS),

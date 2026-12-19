@@ -1,6 +1,6 @@
 {
   "name": "il-movies-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Israeli cinema MCP server: showtimes at Yes Planet, Rav Hen, Cinema City and Movieland, links to the seat and payment page, and a check for newly opened dates (unofficial)",
   "license": "MIT",
   "type": "module",

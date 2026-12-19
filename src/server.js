@@ -4,7 +4,7 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { findShowtimes, movieDates } from "./showtimes.js";
+import { findShowtimes, movieDates, place } from "./showtimes.js";
 import { fileStore } from "./store.js";
 import { ravHen, yesPlanet } from "./sources/cineworld.js";
 import * as cinemaCity from "./sources/cinemacity.js";
@@ -15,6 +15,10 @@ const WORDS = z.string().max(80);
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 // movie_dates changes nothing outside this server; it only notes on disk which dates it has seen.
 const NOTES = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+const NEAR = {
+  near: z.string().regex(/^-?\d{1,2}(\.\d+)?,-?\d{1,3}(\.\d+)?$/, "lat,lng").optional().describe("Only cinemas around this point, as 'lat,lng' (e.g. '32.08,34.78' for Tel Aviv). Use the user's location, or the coordinates of the town they name"),
+  within_km: z.number().positive().max(300).optional().describe("How far from near, in a straight line; 20 by default"),
+};
 const CHAIN = z.enum(SOURCES.map((s) => s.name)).optional().describe("Only this chain");
 
 export const seenStore = fileStore(process.env.MOVIES_DATA_DIR || path.join(os.homedir(), ".il-movies-mcp"));
@@ -28,17 +32,19 @@ const wrap = (fn) => async (args) => {
   }
 };
 
-export async function listCinemas({ chain }, sources = SOURCES) {
+export async function listCinemas({ chain, near, within_km }, sources = SOURCES) {
   const used = sources.filter((s) => !chain || s.name === chain);
   const results = await Promise.allSettled(used.map((s) => s.cinemas()));
+  const { keep, km } = place({ near, within_km });
+  const cinemas = results.flatMap((r) => r.value ?? []).filter((c) => keep("", c)).map(({ lat, lng, ...c }) => ({ ...c, ...(near && { km: km({ lat, lng }) }) }));
   return {
-    cinemas: results.flatMap((r) => r.value ?? []),
+    cinemas: near ? cinemas.sort((a, b) => a.km - b.km) : cinemas,
     skipped: results.flatMap((r, i) => (r.status === "rejected" ? [{ chain: used[i].name, reason: String(r.reason?.message ?? r.reason) }] : [])),
   };
 }
 
 export function createServer(sources = SOURCES, store = seenStore) {
-  const server = new McpServer({ name: "il-movies", version: "0.3.0" });
+  const server = new McpServer({ name: "il-movies", version: "0.4.0" });
 
   server.tool(
     "find_showtimes",
@@ -48,10 +54,12 @@ export function createServer(sources = SOURCES, store = seenStore) {
       "To order: give the user book_url, the chain's own page for that showing, where they pick seats and pay; this server holds no seats and takes no payment. " +
       "Cinema City showtimes come from seret.co.il's listing and reach about a week ahead; its book_url is the cinema's page, where the user picks the showing again. " +
       "tags: 2d, 3d, imax, 4dx, vip, screenx, lounge, cinemax, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
+      "With near, only cinemas within within_km are searched and each showing has km, the straight-line distance; where needs an exact word from the name, near does not. " +
       "A show that starts before 05:00 is listed under the evening before. Chains that failed are listed under skipped.",
     {
       movie: WORDS.optional().describe("Words from the title"),
       where: WORDS.optional().describe("Words from the cinema or city name, in Hebrew, e.g. 'ראשון לציון', 'פלאנט אילון', 'חיפה'"),
+      ...NEAR,
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional().describe("Day in Israel; today when omitted"),
       after: z.string().regex(/^\d{2}:\d{2}$/, "HH:MM").optional().describe("Earliest start time; for today the default is now"),
       chain: CHAIN,
@@ -79,7 +87,7 @@ export function createServer(sources = SOURCES, store = seenStore) {
     wrap((args) => movieDates(args, sources, store)),
   );
 
-  server.tool("list_cinemas", "The cinemas of each chain, with city. Use the names in find_showtimes' where.", { chain: CHAIN }, READ, wrap((args) => listCinemas(args, sources)));
+  server.tool("list_cinemas", "The cinemas of each chain, with city. Use the names in find_showtimes' where. With near, only those within within_km, nearest first, each with km.", { chain: CHAIN, ...NEAR }, READ, wrap((args) => listCinemas(args, sources)));
 
   return server;
 }

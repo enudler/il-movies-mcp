@@ -26,6 +26,7 @@ Example prompts:
 - "What time is Avengers playing in Haifa tonight after 21:00?"
 - "Any IMAX showings of Dune in Rishon LeZion on Friday?"
 - "Which movies are dubbed at Cinema City Glilot tomorrow morning?"
+- "What is playing within 15 km of Netanya tonight?"
 - "Check every day whether tickets for the new Avatar opened at Yes Planet Ayalon, and tell me when they do."
 
 ## How it runs
@@ -123,12 +124,13 @@ Risky switches: none. No tool books, holds, pays or changes anything at a cinema
 
 | Tool | What it does | Changes anything? |
 |---|---|---|
-| `find_showtimes` | Showings for one day, earliest first, with booking links. Filters: `movie`, `where` (cinema or city), `date`, `after`, `chain`, `tag`. | No |
+| `find_showtimes` | Showings for one day, earliest first, with booking links. Filters: `movie`, `where` (cinema or city), `near` + `within_km`, `date`, `after`, `chain`, `tag`. | No |
 | `movie_dates` | Every date a movie is on sale, by cinema, and the dates first seen in the last `opened_within_hours` (24 by default). | Only its own notes: which dates it has seen, in `seen.json` |
-| `list_cinemas` | Each chain's cinemas with their city. | No |
+| `list_cinemas` | Each chain's cinemas with their city; with `near`, the nearest first. | No |
 
 Good to know:
 - A show that starts before 05:00 is listed under the evening before.
+- `near` is a point as `lat,lng`; cinemas within `within_km` (20 by default) are kept and each answer carries `km`, a straight-line distance. The point is only compared with the cinema list inside the server: it is not stored and not sent to any site. Cinema City and Movieland positions are hand-listed, good to about a kilometre.
 - `find_showtimes` returns at most 120 showings and says how many it left out. When a title finds nothing, `playing` lists what is showing. A chain that did not answer is listed under `skipped`, and the others still answer.
 - `movie_dates` notices a new date only when it is called. Its first call for a movie and place records what is already on sale and reports none of it; later calls report what appeared since. Keep `opened_within_hours` a bit longer than the gap between scheduled runs. Asking again inside that window gives the same answer.
 - Showtime answers are kept in memory for 5 minutes, seret.co.il pages for 15, the film list (English titles) for an hour and the cinema lists for a day, so something new can take that long to appear.
@@ -152,7 +154,7 @@ Found a security problem? Report it privately through this repository's Security
 
     npm install
     npm test              # offline: logic, the HTTP handler, and the sources against answers captured from the real sites
-    npm run test:live     # asks the real sites, to notice when a chain changes its feed
+    npm run test:live     # asks the real sites, to notice when a chain changes its feed; also runs daily on GitHub (Live feeds workflow)
     npm start             # local stdio server
     npm run start:server  # HTTP server on 127.0.0.1:3000; needs MCP_AUTH_TOKEN
 

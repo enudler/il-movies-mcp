@@ -6,16 +6,17 @@ export const label = "Cinema City סינמה סיטי";
 
 // Cinema City's own site hands out showtimes only to its page scripts, so they are read from seret.co.il's public listing of each
 // cinema. That listing has no link to a single showing: book_url is the cinema's page on cinema-city.co.il.
-// ponytail: the cinemas are listed by hand; add a row when Cinema City opens one (TID is seret's theatre id).
+// ponytail: the cinemas are listed by hand; add a row when Cinema City opens one (TID is seret's theatre id). lat/lng are from
+// the map, good to about a kilometre; Ashdod's is the city, not the building.
 const CINEMAS = [
-  { tid: 112, city: "גלילות", slug: "glilot" },
-  { tid: 154, city: "ראשון לציון", slug: "rishon-lezion" },
-  { tid: 170, city: "ירושלים", slug: "jerusalem" },
-  { tid: 178, city: "כפר סבא", slug: "kfar-saba" },
-  { tid: 209, city: "נתניה", slug: "netanya" },
-  { tid: 229, city: "באר שבע", slug: "beer-sheva" },
-  { tid: 235, city: "חדרה", slug: "hadera" },
-  { tid: 240, city: "אשדוד", slug: "ashdod" },
+  { tid: 112, city: "גלילות", slug: "glilot", lat: 32.147, lng: 34.805 },
+  { tid: 154, city: "ראשון לציון", slug: "rishon-lezion", lat: 31.984, lng: 34.771 },
+  { tid: 170, city: "ירושלים", slug: "jerusalem", lat: 31.783, lng: 35.204 },
+  { tid: 178, city: "כפר סבא", slug: "kfar-saba", lat: 32.165, lng: 34.929 },
+  { tid: 209, city: "נתניה", slug: "netanya", lat: 32.291, lng: 34.863 },
+  { tid: 229, city: "באר שבע", slug: "beer-sheva", lat: 31.234, lng: 34.8 },
+  { tid: 235, city: "חדרה", slug: "hadera", lat: 32.441, lng: 34.931 },
+  { tid: 240, city: "אשדוד", slug: "ashdod", lat: 31.79, lng: 34.65 },
 ].map((c) => ({ ...c, chain: name, id: String(c.tid), name: `סינמה סיטי ${c.city}` }));
 
 const TAGS = [[/מדובב/, "dubbed"], [/לאונג/, "lounge"], [/VIP/i, "vip"], [/סינמקס/, "cinemax"], [/תלת|3D/i, "3d"]];
@@ -45,6 +46,6 @@ const week = (cinema) => {
   return cached(url, PAGE_TTL_MS, async () => parse(new TextDecoder("windows-1255").decode(await get(url)), cinema));
 };
 
-export const cinemas = async () => CINEMAS.map(({ chain, id, name, city }) => ({ chain, id, name, city }));
+export const cinemas = async () => CINEMAS.map(({ chain, id, name, city, lat, lng }) => ({ chain, id, name, city, lat, lng }));
 export const upcoming = async (keep) => (await Promise.all(CINEMAS.filter(keep).map(week))).flat();
 export const showings = async (date, keep) => (await upcoming(keep)).filter((s) => s.day === date);

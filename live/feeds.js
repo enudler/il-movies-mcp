@@ -11,6 +11,8 @@ for (const source of SOURCES) {
   test(`${source.name}: cinemas, tomorrow's showings and upcoming dates look right`, async () => {
     const cinemas = await source.cinemas();
     assert.ok(cinemas.length >= 2 && cinemas.every((c) => c.name && c.city), "cinemas");
+    const unplaced = cinemas.filter((c) => !(c.lat > 29 && c.lat < 34 && c.lng > 34 && c.lng < 36)).map((c) => c.name);
+    assert.deepEqual(unplaced, [], "cinemas with no place in Israel: add coordinates");
 
     const rows = await source.showings(tomorrow, everywhere);
     assert.ok(rows.length >= 10, `only ${rows.length} showings tomorrow`);
