@@ -23,7 +23,7 @@ const SHOW = /class="stbox" title="(\d\d)\/(\d\d)\/(\d{4})(?: \| ([^"]*))?"><spa
 
 export function parse(html, cinema) {
   return html.split('<a name="m').slice(1).flatMap((block) => {
-    const movie = block.match(/class="TitGreen20"[^>]*>([^<]+)</)?.[1].trim();
+    const movie = block.match(/class="TitGreen20"[^>]{0,300}>([^<]{1,200})</)?.[1].trim();
     return [...block.matchAll(SHOW)].map(([, dd, mm, yyyy, note = "", hour, hall]) => ({
       chain: name,
       cinema: cinema.name,
@@ -42,7 +42,7 @@ export function parse(html, cinema) {
 const PAGE_TTL_MS = 15 * 60_000;
 const week = (cinema) => {
   const url = `https://www.seret.co.il/movies/s_theatres.asp?TID=${cinema.tid}`;
-  return cached(url, PAGE_TTL_MS, async () => parse(new TextDecoder("windows-1255").decode(await (await get(url)).arrayBuffer()), cinema));
+  return cached(url, PAGE_TTL_MS, async () => parse(new TextDecoder("windows-1255").decode(await get(url)), cinema));
 };
 
 export const cinemas = async () => CINEMAS.map(({ chain, id, name, city }) => ({ chain, id, name, city }));

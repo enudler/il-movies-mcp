@@ -131,7 +131,7 @@ Good to know:
 - A show that starts before 05:00 is listed under the evening before.
 - `find_showtimes` returns at most 120 showings and says how many it left out. When a title finds nothing, `playing` lists what is showing. A chain that did not answer is listed under `skipped`, and the others still answer.
 - `movie_dates` notices a new date only when it is called. Its first call for a movie and place records what is already on sale and reports none of it; later calls report what appeared since. Keep `opened_within_hours` a bit longer than the gap between scheduled runs. Asking again inside that window gives the same answer.
-- Feed answers are kept in memory for 5 minutes, seret.co.il pages for 15, so a new showing can take that long to appear.
+- Showtime answers are kept in memory for 5 minutes, seret.co.il pages for 15, the film list (English titles) for an hour and the cinema lists for a day, so something new can take that long to appear.
 
 ## Security and privacy
 
@@ -139,9 +139,9 @@ Good to know:
 - What leaves the machine: requests to `planetcinema.co.il`, `rav-hen.co.il`, `movieland.co.il` and `seret.co.il`. They carry a date and a cinema id, never your search words or anything personal.
 - Storage: `seen.json` holds the movie and place words `movie_dates` was asked about and the dates it saw. It is written with file mode 0600, keeps the 200 most recently asked searches, and forgets dates once they pass.
 - Writes: none outside that file. All three tools are marked non-destructive; `find_showtimes` and `list_cinemas` are marked read-only.
-- Links: a booking link is passed on only when it is https on the chain's own host; anything else in a feed is dropped.
+- Links: a booking link from a feed is passed on only when it is https on a known host: the chain's own site for Yes Planet and Rav Hen, and for Movieland its site or its ticketing provider, `biggerpicture.ai`. Anything else in a feed is dropped. Cinema City's link is fixed in the code.
 - Site text is untrusted: movie and cinema names come from the chains' sites and reach the model as-is.
-- Hosted clients: every `/mcp` call needs the bearer token, compared in constant time. Request bodies are capped at 1 MB. There is no sign-in page and no OAuth, so one token means one shared server; give it only to your own clients.
+- Hosted clients: every `/mcp` call needs the bearer token, compared in constant time. Request bodies are capped at 1 MB, and an answer from a cinema site at 5 MB. There is no sign-in page and no OAuth, so one token means one shared server; give it only to your own clients.
 - Hosting: serve it over HTTPS only and keep port 3000 off the network.
 - Logs: start-up and unexpected errors only. No requests, searches or tokens.
 - It never books, holds seats, pays, solves a CAPTCHA or works around a site's bot check. That is why ordering stays a link, and why Yes Planet and Rav Hen show a share of free seats instead of a seat map.

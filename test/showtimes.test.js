@@ -82,13 +82,47 @@ test("tag keeps only that format", async () => {
   assert.deepEqual((await findShowtimes({ tag: "IMAX" }, [source("a", rows)], NOW)).showings.map((s) => s.time), ["2026-12-20T20:00"]);
 });
 
-test("the seen file forgets past dates, empty searches and the searches asked longest ago", () => {
+test("the seen file forgets past dates and the searches asked longest ago, and keeps a search with nothing yet", () => {
   const all = {
     old: { a: { "2026-12-01|x": 0 } },
     first: { a: { "2026-12-01|x": 0, "2026-12-25|x": 5 }, b: {} },
     second: { a: { "2026-12-20|x": 0 } },
-    third: { a: { "2026-12-21|x": 0 } },
   };
-  assert.deepEqual(prune(all, "2026-12-20", 2), { second: { a: { "2026-12-20|x": 0 } }, third: { a: { "2026-12-21|x": 0 } } });
-  assert.deepEqual(prune(all, "2026-12-20").first, { a: { "2026-12-25|x": 5 }, b: {} });
+  assert.deepEqual(prune(all, "2026-12-20"), { old: { a: {} }, first: { a: { "2026-12-25|x": 5 }, b: {} }, second: { a: { "2026-12-20|x": 0 } } });
+  assert.deepEqual(Object.keys(prune(all, "2026-12-20", 2)), ["first", "second"]);
+});
+
+const memory = () => {
+  let saved = {};
+  return { load: async () => structuredClone(saved), save: async (all) => (saved = structuredClone(all)), read: () => saved };
+};
+const one = (rows) => ({ name: "a", label: "a", upcoming: async () => rows() });
+
+test("a movie with nothing on sale at the first check is reported when its first date opens", async () => {
+  const store = memory();
+  let rows = [];
+  const src = one(() => rows);
+  assert.deepEqual((await movieDates({ movie: "אווטאר" }, [src], store, NOW)).dates, []);
+  rows = [show("אווטאר", "2026-12-25T20:00")];
+  const later = await movieDates({ movie: "אווטאר" }, [src], store, "2026-12-21T09:00");
+  assert.deepEqual(later.opened.map((s) => s.time), ["2026-12-25T20:00"]);
+});
+
+test("checks that overlap all keep their notes", async () => {
+  const store = memory();
+  const src = one(() => [show("א", "2026-12-25T20:00"), show("ב", "2026-12-25T20:00"), show("ג", "2026-12-25T20:00")]);
+  await Promise.all(["א", "ב", "ג"].map((movie) => movieDates({ movie }, [src], store, NOW)));
+  assert.deepEqual(Object.keys(store.read()).sort(), ["א|", "ב|", "ג|"]);
+});
+
+test("a late show still running after midnight is not reported as new", async () => {
+  const store = memory();
+  const src = one(() => [show("א", "2026-12-21T01:30")]);
+  await movieDates({ movie: "א" }, [src], store, NOW);
+  for (const now of ["2026-12-21T00:10", "2026-12-21T00:20"]) assert.deepEqual((await movieDates({ movie: "א" }, [src], store, now)).opened, []);
+});
+
+test("a title with no letters or digits is refused, not matched against everything", async () => {
+  await assert.rejects(findShowtimes({ movie: "!!" }, [source("a", [show("א", "2026-12-20T20:00")])], NOW), /letter or digit/);
+  await assert.rejects(movieDates({ movie: "__" }, [one(() => [])], memory(), NOW), /letter or digit/);
 });

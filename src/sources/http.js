@@ -15,21 +15,33 @@ export function cached(key, ttlMs, load) {
   return value;
 }
 
+const MAX_BYTES = 5 * 1024 * 1024;
+
+/** The body as bytes; an answer larger than any real feed page is refused instead of read into memory. */
 export async function get(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
-  return res;
+  const host = new URL(url).host;
+  if (!res.ok) throw new Error(`${host} answered ${res.status}`);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    size += chunk.length;
+    if (size > MAX_BYTES) throw new Error(`${host} sent more than ${MAX_BYTES / 1024 / 1024} MB`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 // Showtimes change slowly and one question can need dozens of feed pages, so each is kept for a few minutes.
 export const FEED_TTL_MS = 5 * 60_000;
-export const getJson = (url, ttlMs = FEED_TTL_MS) => cached(url, ttlMs, async () => (await get(url)).json());
+export const getJson = (url, ttlMs = FEED_TTL_MS) => cached(url, ttlMs, async () => JSON.parse(await get(url)));
 
-/** A link from a feed is passed on to the user only when it is https on one of the chain's own hosts. */
+/** A link from a feed is passed on only when it is https on one of the named hosts, and in its normalised form. */
 export function linkOn(url, ...hosts) {
   try {
-    const { protocol, hostname } = new URL(url);
-    return protocol === "https:" && hosts.some((h) => hostname === h || hostname.endsWith(`.${h}`)) ? url : undefined;
+    const { protocol, hostname, username, password, href } = new URL(url);
+    const known = hosts.some((h) => hostname === h || hostname.endsWith(`.${h}`));
+    return protocol === "https:" && known && !username && !password ? href : undefined;
   } catch {
     return undefined;
   }

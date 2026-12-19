@@ -46,6 +46,8 @@ test("only the right bearer token reaches /mcp", async () => {
   assert.equal((await fetch(`${url}/mcp`, { headers: { authorization: `Bearer ${TOKEN}` } })).status, 405);
   assert.equal((await fetch(`${url}/other`, { headers: { authorization: `Bearer ${TOKEN}` } })).status, 404);
   assert.equal((await fetch(`${url}/healthz`)).status, 200);
+  const raw = await new Promise((resolve) => http.get({ host: "127.0.0.1", port: server.address().port, path: "//" }, (res) => resolve(res.statusCode)));
+  assert.equal(raw, 400);
 });
 
 test("a broken or oversize body is refused", async () => {

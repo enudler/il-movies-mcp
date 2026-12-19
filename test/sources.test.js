@@ -96,10 +96,16 @@ test("movie_dates groups by evening across chains", async () => {
   ]);
 });
 
-test("a booking link is passed on only when it is https on the chain's own host", () => {
+test("a booking link is passed on only when it is https on the chain's own host, in normalised form", () => {
   const ok = "https://www.planetcinema.co.il/il/booking-router/launch/1/2?lang=he";
   assert.equal(linkOn(ok, "planetcinema.co.il"), ok);
-  for (const bad of ["http://www.planetcinema.co.il/x", "https://planetcinema.co.il.evil.example/x", "https://evilplanetcinema.co.il/x", "javascript:alert(1)", undefined]) {
+  assert.equal(linkOn(" https://www.planetcinema.co.il\\@evil.example/x", "planetcinema.co.il"), "https://www.planetcinema.co.il/@evil.example/x");
+  for (const bad of ["http://www.planetcinema.co.il/x", "https://planetcinema.co.il.evil.example/x", "https://evilplanetcinema.co.il/x", "https://user:p@www.planetcinema.co.il/x", "javascript:alert(1)", undefined]) {
     assert.equal(linkOn(bad, "planetcinema.co.il"), undefined);
   }
+});
+
+test("an answer far larger than a feed page is refused", async () => {
+  mock.method(globalThis, "fetch", async () => new Response(new Uint8Array(6 * 1024 * 1024)));
+  await assert.rejects(movieland.cinemas(), /more than 5 MB/);
 });

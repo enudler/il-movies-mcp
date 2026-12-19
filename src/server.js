@@ -94,18 +94,16 @@ const MAX_BODY = 1024 * 1024;
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
-    let data = "";
-    req.setEncoding("utf8");
+    const chunks = [];
+    let size = 0;
     req.on("data", (c) => {
-      data += c;
-      if (data.length > MAX_BODY) {
-        req.destroy();
-        reject(Object.assign(new Error("Payload too large"), { status: 413 }));
-      }
+      size += c.length;
+      if (size <= MAX_BODY) chunks.push(c);
+      else reject(Object.assign(new Error("Payload too large"), { status: 413 }));
     });
     req.on("end", () => {
       try {
-        resolve(data ? JSON.parse(data) : undefined);
+        resolve(size ? JSON.parse(Buffer.concat(chunks)) : undefined);
       } catch {
         reject(Object.assign(new Error("Invalid JSON"), { status: 400 }));
       }
@@ -120,6 +118,7 @@ export function createHttpHandler(env = process.env, sources = SOURCES, store = 
 
   return async (req, res) => {
     try {
+      if (!URL.canParse(req.url, "http://x")) return void res.writeHead(400).end();
       const url = new URL(req.url, "http://x");
       if (url.pathname === "/healthz") return void res.writeHead(200).end("ok");
       if (url.pathname !== "/mcp") return void res.writeHead(404).end();
@@ -135,7 +134,8 @@ export function createHttpHandler(env = process.env, sources = SOURCES, store = 
       await server.connect(transport);
       await transport.handleRequest(req, res, body);
     } catch (e) {
-      if (!res.headersSent) res.writeHead(e?.status ?? 500).end(e?.status ? e.message : "error");
+      // Closing after the answer stops an oversize upload instead of reading the rest of it.
+      if (!res.headersSent) res.writeHead(e?.status ?? 500, { Connection: "close" }).end(e?.status ? e.message : "error", () => req.destroy());
       if (!e?.status) console.error(e);
     }
   };

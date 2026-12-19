@@ -26,6 +26,7 @@ const aliases = async (sources) => (await Promise.allSettled(sources.map((s) => 
 
 /** Rows the query names, by their own title or by an alias of that same Hebrew title. */
 export function byTitle(rows, movie, known = []) {
+  if (!fold(movie)) throw new Error("movie needs at least one letter or digit");
   const names = matcher(movie);
   const titles = new Set([...rows, ...known].filter((s) => names(s.movie, s.aka)).map((s) => fold(s.movie)));
   return rows.filter((s) => titles.has(fold(s.movie)));
@@ -37,14 +38,19 @@ const HOUR_MS = 3_600_000;
 const BASELINE = 0;
 const MAX_SEARCHES = 200;
 
-/** Drops dates that have passed and searches left with nothing, and keeps only the most recently asked searches. */
+/**
+ * Drops dates that have passed and keeps only the most recently asked searches. A search with no dates stays:
+ * "nothing on sale yet" is the baseline that makes the first sale count as newly opened.
+ */
 export function prune(all, today, max = MAX_SEARCHES) {
-  const kept = Object.entries(all).flatMap(([search, chains]) => {
-    const live = Object.entries(chains).map(([chain, seen]) => [chain, Object.fromEntries(Object.entries(seen).filter(([id]) => id >= today))]);
-    return live.some(([, seen]) => Object.keys(seen).length) ? [[search, Object.fromEntries(live)]] : [];
-  });
+  const live = (seen) => Object.fromEntries(Object.entries(seen).filter(([id]) => id >= today));
+  const kept = Object.entries(all).map(([search, chains]) => [search, Object.fromEntries(Object.entries(chains).map(([chain, seen]) => [chain, live(seen)]))]);
   return Object.fromEntries(kept.slice(-max));
 }
+
+// Calls that overlap would each load the file, then overwrite each other's notes: they take turns.
+let turn = Promise.resolve();
+const inTurn = (work) => (turn = turn.then(work, work));
 
 /**
  * Every date the movie can be booked for, and the date and cinema pairs first seen in the last `opened_within_hours`.
@@ -59,24 +65,27 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   const idOf = (s) => `${s.day}|${s.cinema}`;
   // Israel wall time read as UTC: only differences are used.
   const nowMs = Date.parse(`${now}Z`);
-  const today = now.slice(0, 10);
 
-  const all = await store.load();
-  const key = [movie, where].map(fold).join("|");
-  // Taken out and put back last: the file keeps searches in the order they were last asked.
-  const search = all[key] ?? {};
-  delete all[key];
-  all[key] = search;
-  const rows = results.flatMap((r, i) => {
-    if (r.status === "rejected") return [];
-    const live = r.value.filter((s) => wanted.has(s) && s.time >= now);
-    const known = search[used[i].name];
-    const seen = { ...known };
-    for (const s of live) seen[idOf(s)] ??= known ? nowMs : BASELINE;
-    search[used[i].name] = seen;
-    return live.map((s) => ({ ...s, first_seen: seen[idOf(s)] }));
+  const rows = await inTurn(async () => {
+    const all = await store.load();
+    const key = [movie, where].map(fold).join("|");
+    // Taken out and put back last: the file keeps searches in the order they were last asked.
+    const search = all[key] ?? {};
+    delete all[key];
+    all[key] = search;
+    const found = results.flatMap((r, i) => {
+      if (r.status === "rejected") return [];
+      const live = r.value.filter((s) => wanted.has(s) && s.time >= now);
+      const known = search[used[i].name];
+      const seen = { ...known };
+      for (const s of live) seen[idOf(s)] ??= known ? nowMs : BASELINE;
+      search[used[i].name] = seen;
+      return live.map((s) => ({ ...s, first_seen: seen[idOf(s)] }));
+    });
+    // By evening, not calendar day: a show at 01:30 keeps its note until it has started.
+    await store.save(prune(all, businessDay(now)));
+    return found;
   });
-  await store.save(prune(all, today));
   rows.sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema));
   const opened = rows.filter((s) => s.first_seen > nowMs - opened_within_hours * HOUR_MS);
 
