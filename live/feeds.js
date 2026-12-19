@@ -7,7 +7,9 @@ import { israelNow } from "../src/showtimes.js";
 const everywhere = () => true;
 const tomorrow = new Date(Date.parse(`${israelNow()}Z`) + 86_400_000).toISOString().slice(0, 10);
 
-for (const source of SOURCES) {
+const only = process.env.LIVE_CHAINS?.split(",");
+
+for (const source of SOURCES.filter((s) => !only || only.includes(s.name))) {
   test(`${source.name}: cinemas, tomorrow's showings and upcoming dates look right`, async () => {
     const cinemas = await source.cinemas();
     assert.ok(cinemas.length >= 2 && cinemas.every((c) => c.name && c.city), "cinemas");

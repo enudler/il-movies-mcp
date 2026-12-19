@@ -1,6 +1,7 @@
 name: Live feeds
 
 # Asks the real cinema sites once a day, to notice when a chain changes its feed. A red run means a source needs a look.
+# seret.co.il (Cinema City) and movieland.co.il answer 403 to GitHub's runners, so only the other two are asked here.
 on:
   schedule:
     - cron: "17 5 * * *"
@@ -20,3 +21,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:live
+        env:
+          LIVE_CHAINS: yes_planet,rav_hen

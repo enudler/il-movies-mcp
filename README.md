@@ -154,7 +154,7 @@ Found a security problem? Report it privately through this repository's Security
 
     npm install
     npm test              # offline: logic, the HTTP handler, and the sources against answers captured from the real sites
-    npm run test:live     # asks the real sites, to notice when a chain changes its feed; also runs daily on GitHub (Live feeds workflow)
+    npm run test:live     # asks the real sites, to notice when a chain changes its feed; daily on GitHub for Yes Planet and Rav Hen (the other two refuse its runners)
     npm start             # local stdio server
     npm run start:server  # HTTP server on 127.0.0.1:3000; needs MCP_AUTH_TOKEN
 
