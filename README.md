@@ -1,0 +1,83 @@
+# il-movies-mcp
+
+An MCP server that finds movie showtimes in Israeli cinema chains and hands back the chain's own link for picking seats and paying.
+
+| Chain | Showtimes | Seats left | Order |
+| --- | --- | --- | --- |
+| Yes Planet | yes | share of free seats | link to the chain's seat page |
+| Rav Hen | yes | share of free seats | link to the chain's seat page |
+| Movieland | yes | no | link to the chain's seat page |
+| Cinema City | not yet | | |
+
+The server reads the public showtime feeds the chains' own sites use. It holds no seats, takes no payment, and needs no account: you choose seats and pay on the chain's page behind `book_url`.
+
+Not affiliated with any of the chains.
+
+## Tools
+
+- `find_showtimes`: showings for one day, earliest first. All arguments are optional.
+  - `movie`: words from the title. Titles are in Hebrew; an English title also finds Yes Planet and Rav Hen films.
+  - `where`: words from the cinema or city name, e.g. `ראשון לציון`, `פלאנט אילון`.
+  - `date`: `YYYY-MM-DD` in Israel time, today by default.
+  - `after`: `HH:MM`, earliest start time. For today the default is now.
+  - `chain`: `yes_planet`, `rav_hen` or `movieland`.
+- `list_cinemas`: each chain's cinemas with their city.
+
+A showing looks like this:
+
+```json
+{
+  "chain": "rav_hen",
+  "cinema": "רב חן דיזינגוף",
+  "city": "תל אביב",
+  "movie": "...",
+  "minutes": 149,
+  "time": "2026-12-20T16:30",
+  "hall": "אולם 1",
+  "tags": ["2d", "subbed"],
+  "seats_free_pct": 99,
+  "book_url": "https://www.rav-hen.co.il/rh/booking-router/launch/..."
+}
+```
+
+At most 120 showings come back; a `note` says how many were left out. When a title search finds nothing, `playing` lists the titles showing that day. A chain that did not answer is listed under `skipped`, and the others still answer.
+
+## Run
+
+Needs Node 22 or newer.
+
+```sh
+npm install
+node src/index.js                       # MCP over stdio
+node src/index.js find "הנוקמים" "חיפה"   # one search from the shell: movie, where, date
+```
+
+Claude Code:
+
+```sh
+claude mcp add il-movies -- node /path/to/il-movies-mcp/src/index.js
+```
+
+### Over HTTP
+
+```sh
+MCP_TRANSPORT=http MCP_AUTH_TOKEN=<16+ characters> node src/index.js
+```
+
+Serves `POST /mcp` on `127.0.0.1:3000` (`HOST`, `PORT`), which needs `Authorization: Bearer <MCP_AUTH_TOKEN>`, and `GET /healthz`.
+
+`compose.yaml` runs it in Docker on a private network named `proxy-network`, with no published port: put an MCP gateway in front of it. Copy `.env.example` to `.env` and set `MCP_AUTH_TOKEN`.
+
+## Privacy
+
+Nothing is stored. The only outgoing requests are to the chains' public showtime feeds, and they carry no personal details.
+
+## Test
+
+```sh
+npm test
+```
+
+## License
+
+MIT
