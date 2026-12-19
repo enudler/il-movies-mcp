@@ -21,7 +21,14 @@ Not affiliated with any of the chains.
   - `date`: `YYYY-MM-DD` in Israel time, today by default.
   - `after`: `HH:MM`, earliest start time. For today the default is now.
   - `chain`: `yes_planet`, `rav_hen` or `movieland`.
+- `movie_dates`: every upcoming date a movie can be booked for, by cinema, and what opened since the last check. Arguments: `movie` (required), `where`, `chain`.
+  - `dates`: each date with its cinemas and start times.
+  - `opened`: showings on a date and cinema that were not there the last time the tool was called with the same arguments, each with its `book_url`. The first call only sets the baseline (`first_check: true`).
 - `list_cinemas`: each chain's cinemas with their city.
+
+### Knowing when a new date opens
+
+Run `movie_dates` on a schedule with the same arguments, for example once a day from a scheduled agent task: "call movie_dates for הנוקמים in חיפה and tell me if opened is not empty". When the chain opens sales for a new date, the next run lists it under `opened` with the link to pick seats and pay.
 
 A showing looks like this:
 
@@ -50,6 +57,7 @@ Needs Node 22 or newer.
 npm install
 node src/index.js                       # MCP over stdio
 node src/index.js find "הנוקמים" "חיפה"   # one search from the shell: movie, where, date
+node src/index.js dates "הנוקמים" "חיפה"  # the movie's open dates and what opened since the last run
 ```
 
 Claude Code:
@@ -70,7 +78,7 @@ Serves `POST /mcp` on `127.0.0.1:3000` (`HOST`, `PORT`), which needs `Authorizat
 
 ## Privacy
 
-Nothing is stored. The only outgoing requests are to the chains' public showtime feeds, and they carry no personal details.
+The only thing stored is `seen.json` in `DATA_DIR` (`./data` by default, `/data` in Docker): the movie searches `movie_dates` was asked about and the dates it saw for them. The only outgoing requests are to the chains' public showtime feeds, and they carry no personal details.
 
 ## Test
 

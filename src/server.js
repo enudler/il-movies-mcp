@@ -1,13 +1,25 @@
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { findShowtimes } from "./showtimes.js";
+import { findShowtimes, movieDates } from "./showtimes.js";
 import { ravHen, yesPlanet } from "./sources/cineworld.js";
 import * as movieland from "./sources/movieland.js";
 
 export const SOURCES = [yesPlanet, ravHen, movieland];
 const CHAIN = z.enum(SOURCES.map((s) => s.name)).optional().describe("Only this chain");
+
+const SEEN_FILE = path.join(process.env.DATA_DIR ?? "data", "seen.json");
+// ponytail: one JSON file, read and rewritten per call; calls are rare (a daily check), so no lock.
+export const seenStore = {
+  load: async () => JSON.parse(await fs.readFile(SEEN_FILE, "utf8").catch((e) => (e.code === "ENOENT" ? "{}" : Promise.reject(e)))),
+  save: async (all) => {
+    await fs.mkdir(path.dirname(SEEN_FILE), { recursive: true });
+    await fs.writeFile(SEEN_FILE, JSON.stringify(all));
+  },
+};
 
 const text = (value) => ({ content: [{ type: "text", text: JSON.stringify(value, null, 1) }] });
 const wrap = (fn) => async (args) => {
@@ -46,6 +58,21 @@ export function createServer() {
       chain: CHAIN,
     },
     wrap((args) => findShowtimes(args, SOURCES)),
+  );
+
+  server.tool(
+    "movie_dates",
+    "Every upcoming date a movie can be booked for, by cinema, and what opened since the last check. " +
+      "dates lists each date with its cinemas and start times. opened lists the showings on a date and cinema that were not there the last time this tool was called " +
+      "with the same movie, where and chain, each with book_url for picking seats and paying; first_check: true means this call only set the baseline. " +
+      "To learn when sales for a new date open (a premiere, a new week's schedule), call it on a schedule with the same arguments and tell the user when opened is not empty. " +
+      "An empty dates list means the chains do not sell the movie yet; keep checking.",
+    {
+      movie: z.string().min(2).describe("Words from the title, in Hebrew; an English title also finds Yes Planet and Rav Hen films"),
+      where: z.string().optional().describe("Words from the cinema or city name, in Hebrew"),
+      chain: CHAIN,
+    },
+    wrap((args) => movieDates(args, SOURCES, seenStore)),
   );
 
   server.tool("list_cinemas", "The cinemas of each chain, with city. Use the names in find_showtimes' where.", { chain: CHAIN }, wrap((args) => listCinemas(args)));

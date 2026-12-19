@@ -17,33 +17,44 @@ function chain(name, label, base, tenant) {
         throw e;
       }));
 
-  async function showings(date, keep) {
-    const wanted = (await cinemas()).filter(keep);
-    const days = await Promise.all(wanted.map((c) => getJson(`${api}/film-events/in-cinema/${c.id}/at-date/${date}?attr=&lang=he_IL`)));
-    return days.flatMap(({ body }, i) => {
-      const films = new Map(body.films.map((f) => [f.id, f]));
-      return body.events.map((e) => {
-        const film = films.get(e.filmId);
-        return {
-          chain: name,
-          cinema: wanted[i].name,
-          city: wanted[i].city,
-          movie: film?.name,
-          aka: slugWords(film?.link),
-          minutes: film?.length,
-          time: e.eventDateTime.slice(0, 16),
-          hall: e.auditorium,
-          tags: e.attributeIds.filter((a) => FORMAT.test(a)),
-          sold_out: e.soldOut,
-          seats_free_pct: e.availabilityRatio == null ? undefined : Math.round(e.availabilityRatio * 100),
-          // The plain bookingLink answers 404 to a browser; the launch link is the one the site's own buttons use.
-          book_url: e.bookingRouterLaunchLink ?? e.bookingLink,
-        };
-      });
+  async function day(cinema, date) {
+    const { body } = await getJson(`${api}/film-events/in-cinema/${cinema.id}/at-date/${date}?attr=&lang=he_IL`);
+    const films = new Map(body.films.map((f) => [f.id, f]));
+    return body.events.map((e) => {
+      const film = films.get(e.filmId);
+      return {
+        chain: name,
+        cinema: cinema.name,
+        city: cinema.city,
+        movie: film?.name,
+        aka: slugWords(film?.link),
+        minutes: film?.length,
+        time: e.eventDateTime.slice(0, 16),
+        hall: e.auditorium,
+        tags: e.attributeIds.filter((a) => FORMAT.test(a)),
+        sold_out: e.soldOut,
+        seats_free_pct: e.availabilityRatio == null ? undefined : Math.round(e.availabilityRatio * 100),
+        // The plain bookingLink answers 404 to a browser; the launch link is the one the site's own buttons use.
+        book_url: e.bookingRouterLaunchLink ?? e.bookingLink,
+      };
     });
   }
 
-  return { name, label, cinemas, showings };
+  const wanted = async (keep) => (await cinemas()).filter(keep);
+  const showings = async (date, keep) => (await Promise.all((await wanted(keep)).map((c) => day(c, date)))).flat();
+
+  // The feed has no "dates of one film" call: every open date of each cinema is read, about 6 dates a cinema.
+  async function upcoming(isMovie, keep) {
+    const perCinema = await Promise.all(
+      (await wanted(keep)).map(async (c) => {
+        const { body } = await getJson(`${api}/dates/in-cinema/${c.id}/until/${new Date().getFullYear() + 1}-12-31?attr=&lang=he_IL`);
+        return Promise.all(body.dates.map((date) => day(c, date)));
+      }),
+    );
+    return perCinema.flat(2).filter((s) => isMovie(s.movie, s.aka));
+  }
+
+  return { name, label, cinemas, showings, upcoming };
 }
 
 export const yesPlanet = chain("yes_planet", "Yes Planet יס פלאנט", "https://www.planetcinema.co.il/il", 10100);
