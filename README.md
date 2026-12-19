@@ -7,9 +7,9 @@ An MCP server that finds movie showtimes in Israeli cinema chains and hands back
 | Yes Planet | yes | share of free seats | link to the chain's seat page |
 | Rav Hen | yes | share of free seats | link to the chain's seat page |
 | Movieland | yes | no | link to the chain's seat page |
-| Cinema City | not yet | | |
+| Cinema City | yes, about a week ahead, from seret.co.il | no | link to the cinema's page |
 
-The server reads the public showtime feeds the chains' own sites use. It holds no seats, takes no payment, and needs no account: you choose seats and pay on the chain's page behind `book_url`.
+The server reads the public showtime feeds the chains' own sites use. Cinema City is the exception: its showtimes come from the public listings on seret.co.il, and its `book_url` is the cinema's page on cinema-city.co.il, where you pick the showing again. It holds no seats, takes no payment, and needs no account: you choose seats and pay on the chain's page behind `book_url`.
 
 Not affiliated with any of the chains.
 
@@ -20,7 +20,7 @@ Not affiliated with any of the chains.
   - `where`: words from the cinema or city name, e.g. `ראשון לציון`, `פלאנט אילון`.
   - `date`: `YYYY-MM-DD` in Israel time, today by default.
   - `after`: `HH:MM`, earliest start time. For today the default is now.
-  - `chain`: `yes_planet`, `rav_hen` or `movieland`.
+  - `chain`: `yes_planet`, `rav_hen`, `cinema_city` or `movieland`.
 - `movie_dates`: every upcoming date a movie can be booked for, by cinema, and what opened lately. Arguments: `movie` (required), `where`, `chain`, `opened_within_hours` (24 by default).
   - `dates`: each date with its cinemas and start times.
   - `opened`: showings on a date and cinema the server first saw in the last `opened_within_hours`, each with its `book_url`. Asking again inside that window gives the same answer.
@@ -82,7 +82,7 @@ Serves `POST /mcp` on `127.0.0.1:3000` (`HOST`, `PORT`), which needs `Authorizat
 
 ## Privacy
 
-The only thing stored is `seen.json` in `DATA_DIR` (`./data` by default, `/data` in Docker): the movie searches `movie_dates` was asked about and the dates it saw for them. The only outgoing requests are to the chains' public showtime feeds, and they carry no personal details.
+The only thing stored is `seen.json` in `DATA_DIR` (`./data` by default, `/data` in Docker): the movie searches `movie_dates` was asked about and the dates it saw for them. The only outgoing requests are to the chains' public showtime feeds and seret.co.il's listings, and they carry no personal details.
 
 ## Test
 

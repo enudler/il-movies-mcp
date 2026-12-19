@@ -6,9 +6,10 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 import { findShowtimes, movieDates } from "./showtimes.js";
 import { ravHen, yesPlanet } from "./sources/cineworld.js";
+import * as cinemaCity from "./sources/cinemacity.js";
 import * as movieland from "./sources/movieland.js";
 
-export const SOURCES = [yesPlanet, ravHen, movieland];
+export const SOURCES = [yesPlanet, ravHen, cinemaCity, movieland];
 const CHAIN = z.enum(SOURCES.map((s) => s.name)).optional().describe("Only this chain");
 
 const SEEN_FILE = path.join(process.env.DATA_DIR ?? path.join(import.meta.dirname, "..", "data"), "seen.json");
@@ -44,11 +45,12 @@ export function createServer() {
 
   server.tool(
     "find_showtimes",
-    "Movie showtimes in Israeli cinemas (Yes Planet, Rav Hen, Movieland) for one day, earliest first. " +
+    "Movie showtimes in Israeli cinemas (Yes Planet, Rav Hen, Cinema City, Movieland) for one day, earliest first. " +
       "Titles are the chains' Hebrew names, so search in Hebrew ('הנוקמים'); an English title also finds Yes Planet and Rav Hen films. " +
       "When a movie search finds nothing, playing lists the titles showing that day. " +
       "To order: give the user book_url, the chain's own page for that showing, where they pick seats and pay; this server holds no seats and takes no payment. " +
-      "tags: 2d, 3d, imax, 4dx, vip, screenx, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
+      "Cinema City showtimes come from seret.co.il's listing and reach about a week ahead; its book_url is the cinema's page, where the user picks the showing again. " +
+      "tags: 2d, 3d, imax, 4dx, vip, screenx, lounge, cinemax, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
       "Yes Planet and Rav Hen list a show after midnight under the evening before. Chains that failed are listed under skipped.",
     {
       movie: z.string().optional().describe("Words from the title"),
