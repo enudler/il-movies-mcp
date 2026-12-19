@@ -14,7 +14,7 @@ const CHAIN = z.enum(SOURCES.map((s) => s.name)).optional().describe("Only this 
 
 export const seenStore = fileStore(process.env.DATA_DIR ?? path.join(import.meta.dirname, "..", "data"));
 
-const text = (value) => ({ content: [{ type: "text", text: JSON.stringify(value, null, 1) }] });
+const text = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 const wrap = (fn) => async (args) => {
   try {
     return text(await fn(args));
