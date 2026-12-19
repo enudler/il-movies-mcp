@@ -37,7 +37,7 @@ export function createServer() {
       "When a movie search finds nothing, playing lists the titles showing that day. " +
       "To order: give the user book_url, the chain's own page for that showing, where they pick seats and pay; this server holds no seats and takes no payment. " +
       "tags: 2d, 3d, imax, 4dx, vip, screenx, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
-      "A show after midnight is listed under the evening before. Chains that failed are listed under skipped.",
+      "Chains that failed are listed under skipped.",
     {
       movie: z.string().optional().describe("Words from the title"),
       where: z.string().optional().describe("Words from the cinema or city name, in Hebrew, e.g. 'ראשון לציון', 'פלאנט אילון', 'חיפה'"),

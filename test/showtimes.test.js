@@ -17,7 +17,7 @@ test("Israel time, not UTC", () => {
   assert.equal(israelNow(new Date("2026-12-19T22:30:00Z")), "2026-12-20T00:30");
 });
 
-test("today hides shows that started; a show after midnight stays under its evening", async () => {
+test("today hides shows that started; after sets the earliest start", async () => {
   const rows = [show("א", "2026-12-20T14:00"), show("א", "2026-12-20T21:00"), show("א", "2026-12-21T00:30")];
   const { showings } = await findShowtimes({}, [source("a", rows)], NOW);
   assert.deepEqual(showings.map((s) => s.time), ["2026-12-20T21:00", "2026-12-21T00:30"]);

@@ -22,8 +22,7 @@ export async function findShowtimes({ movie, where, date, chain, after }, source
   const inPlace = where ? matcher(where) : () => true;
   const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => inPlace(s.label, c.name, c.city))));
   const skipped = results.flatMap((r, i) => (r.status === "rejected" ? [{ chain: used[i].name, reason: String(r.reason?.message ?? r.reason) }] : []));
-  // A show after midnight is listed under the evening before, so "from" only cuts shows of the day itself.
-  const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time.slice(0, 10) !== day || s.time >= from);
+  const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from);
   const named = movie ? upcoming.filter((s) => matcher(movie)(s.movie, s.aka)) : upcoming;
   const showings = named
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
