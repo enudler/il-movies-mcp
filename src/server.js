@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -10,9 +11,13 @@ import * as cinemaCity from "./sources/cinemacity.js";
 import * as movieland from "./sources/movieland.js";
 
 export const SOURCES = [yesPlanet, ravHen, cinemaCity, movieland];
+const WORDS = z.string().max(80);
+const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+// movie_dates changes nothing outside this server; it only notes on disk which dates it has seen.
+const NOTES = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const CHAIN = z.enum(SOURCES.map((s) => s.name)).optional().describe("Only this chain");
 
-export const seenStore = fileStore(process.env.DATA_DIR ?? path.join(import.meta.dirname, "..", "data"));
+export const seenStore = fileStore(process.env.MOVIES_DATA_DIR || path.join(os.homedir(), ".il-movies-mcp"));
 
 const text = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 const wrap = (fn) => async (args) => {
@@ -33,7 +38,7 @@ export async function listCinemas({ chain }, sources = SOURCES) {
 }
 
 export function createServer(sources = SOURCES, store = seenStore) {
-  const server = new McpServer({ name: "il-movies", version: "0.2.0" });
+  const server = new McpServer({ name: "il-movies", version: "0.3.0" });
 
   server.tool(
     "find_showtimes",
@@ -45,13 +50,14 @@ export function createServer(sources = SOURCES, store = seenStore) {
       "tags: 2d, 3d, imax, 4dx, vip, screenx, lounge, cinemax, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
       "A show that starts before 05:00 is listed under the evening before. Chains that failed are listed under skipped.",
     {
-      movie: z.string().optional().describe("Words from the title"),
-      where: z.string().optional().describe("Words from the cinema or city name, in Hebrew, e.g. 'ראשון לציון', 'פלאנט אילון', 'חיפה'"),
+      movie: WORDS.optional().describe("Words from the title"),
+      where: WORDS.optional().describe("Words from the cinema or city name, in Hebrew, e.g. 'ראשון לציון', 'פלאנט אילון', 'חיפה'"),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional().describe("Day in Israel; today when omitted"),
       after: z.string().regex(/^\d{2}:\d{2}$/, "HH:MM").optional().describe("Earliest start time; for today the default is now"),
       chain: CHAIN,
-      tag: z.string().optional().describe("Only showings with this tag, e.g. 'imax', 'dubbed', 'vip', '3d'"),
+      tag: z.string().max(20).optional().describe("Only showings with this tag, e.g. 'imax', 'dubbed', 'vip', '3d'"),
     },
+    READ,
     wrap((args) => findShowtimes(args, sources)),
   );
 
@@ -64,15 +70,16 @@ export function createServer(sources = SOURCES, store = seenStore) {
       "An empty dates list means the chains do not sell the movie yet; keep checking. " +
       "Cinema City comes from seret.co.il's listing: its regular weekly schedule is there, one-off advance sales may not be.",
     {
-      movie: z.string().min(2).describe("Words from the title, in Hebrew; an English title works for any film Yes Planet or Rav Hen sell"),
-      where: z.string().optional().describe("Words from the cinema or city name, in Hebrew"),
+      movie: WORDS.min(2).describe("Words from the title, in Hebrew; an English title works for any film Yes Planet or Rav Hen sell"),
+      where: WORDS.optional().describe("Words from the cinema or city name, in Hebrew"),
       chain: CHAIN,
       opened_within_hours: z.number().positive().max(24 * 30).optional().describe("How far back opened looks; 24 by default. Set it to a bit more than the gap between scheduled checks"),
     },
+    NOTES,
     wrap((args) => movieDates(args, sources, store)),
   );
 
-  server.tool("list_cinemas", "The cinemas of each chain, with city. Use the names in find_showtimes' where.", { chain: CHAIN }, wrap((args) => listCinemas(args, sources)));
+  server.tool("list_cinemas", "The cinemas of each chain, with city. Use the names in find_showtimes' where.", { chain: CHAIN }, READ, wrap((args) => listCinemas(args, sources)));
 
   return server;
 }

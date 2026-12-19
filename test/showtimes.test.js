@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { businessDay, byTitle, findShowtimes, israelNow, matcher, movieDates } from "../src/showtimes.js";
+import { businessDay, byTitle, findShowtimes, israelNow, matcher, movieDates, prune } from "../src/showtimes.js";
 
 const show = (movie, time, cinema = "פלאנט אילון", extra = {}) => ({ chain: "a", cinema, city: "רמת גן", movie, time, day: businessDay(time), tags: [], book_url: "u", ...extra });
 const source = (name, rows) => ({ name, label: name, showings: async (date, keep) => rows.filter((r) => keep({ name: r.cinema, city: r.city })) });
@@ -80,4 +80,15 @@ test("an English title found through one chain's alias brings the same Hebrew ti
 test("tag keeps only that format", async () => {
   const rows = [show("א", "2026-12-20T20:00", "פלאנט אילון", { tags: ["2d", "imax"] }), show("א", "2026-12-20T21:00")];
   assert.deepEqual((await findShowtimes({ tag: "IMAX" }, [source("a", rows)], NOW)).showings.map((s) => s.time), ["2026-12-20T20:00"]);
+});
+
+test("the seen file forgets past dates, empty searches and the searches asked longest ago", () => {
+  const all = {
+    old: { a: { "2026-12-01|x": 0 } },
+    first: { a: { "2026-12-01|x": 0, "2026-12-25|x": 5 }, b: {} },
+    second: { a: { "2026-12-20|x": 0 } },
+    third: { a: { "2026-12-21|x": 0 } },
+  };
+  assert.deepEqual(prune(all, "2026-12-20", 2), { second: { a: { "2026-12-20|x": 0 } }, third: { a: { "2026-12-21|x": 0 } } });
+  assert.deepEqual(prune(all, "2026-12-20").first, { a: { "2026-12-25|x": 5 }, b: {} });
 });

@@ -1,20 +1,16 @@
-# MCP over HTTP on the private Docker network only; put an authenticating MCP gateway in front of it.
-# MCP_AUTH_TOKEN comes from .env (see .env.example).
 services:
   il-movies-mcp:
+    image: ghcr.io/enudler/il-movies-mcp:latest
     build: .
-    container_name: il-movies-mcp
     restart: unless-stopped
-    mem_limit: 256m
     security_opt:
       - no-new-privileges:true
-    env_file: .env
+    environment:
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?set MCP_AUTH_TOKEN in .env}
     volumes:
       - movies-data:/data
-    networks:
-      - proxy-network
+    ports:
+      - "127.0.0.1:3000:3000"
+
 volumes:
   movies-data:
-networks:
-  proxy-network:
-    external: true

@@ -1,4 +1,4 @@
-import { getJson } from "./http.js";
+import { getJson, linkOn } from "./http.js";
 
 const FORMAT = /^(2d|3d|imax|4dx|vip|screenx|dubbed|subbed)$/;
 const HOUR_MS = 3_600_000;
@@ -8,6 +8,7 @@ const slugWords = (link) => link?.match(/\/films\/([^/]+)\//)?.[1].replaceAll("-
 /** Yes Planet and Rav Hen run the same site software under different hosts and tenant ids. */
 function chain(name, label, base, tenant) {
   const api = `${base}/data-api-service/v1/quickbook/${tenant}`;
+  const site = new URL(base).hostname.replace(/^www\./, "");
   const until = () => `${new Date().getFullYear() + 1}-12-31`;
 
   const cinemas = async () =>
@@ -38,7 +39,7 @@ function chain(name, label, base, tenant) {
         sold_out: e.soldOut,
         seats_free_pct: e.availabilityRatio == null ? undefined : Math.round(e.availabilityRatio * 100),
         // The plain bookingLink answers 404 to a browser; the launch link is the one the site's own buttons use.
-        book_url: e.bookingRouterLaunchLink ?? e.bookingLink,
+        book_url: linkOn(e.bookingRouterLaunchLink ?? e.bookingLink, site),
       };
     });
   }

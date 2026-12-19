@@ -1,99 +1,164 @@
-# il-movies-mcp
+# Israeli Movies MCP
 
-An MCP server that finds movie showtimes in Israeli cinema chains and hands back the chain's own link for picking seats and paying.
+Lets an AI assistant find movie showtimes at Israel's cinema chains, hand you the link to pick seats and pay, and tell you when tickets for a new date go on sale.
+Unofficial. Not affiliated with Yes Planet, Rav Hen, Cinema City, Movieland or seret.co.il.
 
-| Chain | Showtimes | Seats left | Order |
-| --- | --- | --- | --- |
-| Yes Planet | yes | share of free seats | link to the chain's seat page |
-| Rav Hen | yes | share of free seats | link to the chain's seat page |
-| Movieland | yes | no | link to the chain's seat page |
-| Cinema City | yes, about a week ahead, from seret.co.il | no | link to the cinema's page |
+[![CI](https://github.com/enudler/il-movies-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/enudler/il-movies-mcp/actions/workflows/ci.yml)
 
-The server reads the public showtime feeds the chains' own sites use. Cinema City is the exception: its showtimes come from the public listings on seret.co.il, and its `book_url` is the cinema's page on cinema-city.co.il, where you pick the showing again. It holds no seats, takes no payment, and needs no account: you choose seats and pay on the chain's page behind `book_url`.
+## What it does
 
-Not affiliated with any of the chains.
+- Finds showings for one day across four chains, by movie, cinema or city, start time and format (IMAX, 4DX, VIP, 3D, dubbed).
+- Gives each showing's booking link. You pick seats and pay on the chain's own page; the server holds no seats and takes no payment.
+- Lists every date a movie is on sale, per cinema, and reports dates that opened since it last looked. Run that on a schedule to hear when a premiere or next week's schedule opens.
+- Takes Hebrew titles, and English ones for any film Yes Planet or Rav Hen sell.
+- Needs no account and no sign-in.
 
-## Tools
+| Chain | Showtimes from | Seats left | Booking link goes to |
+|---|---|---|---|
+| Yes Planet (`yes_planet`) | the chain's own feed | share of free seats | that showing's seat page |
+| Rav Hen (`rav_hen`) | the chain's own feed | share of free seats | that showing's seat page |
+| Movieland (`movieland`) | the chain's own feed | no | that showing's seat page |
+| Cinema City (`cinema_city`) | seret.co.il's public listing | no | the cinema's page, where you pick the showing again |
 
-- `find_showtimes`: showings for one day, earliest first. All arguments are optional.
-  - `movie`: words from the title. Titles are in Hebrew. An English title works for any film Yes Planet or Rav Hen sell: their film lists carry the English name, and the same Hebrew title is then found in every chain.
-  - `where`: words from the cinema or city name, e.g. `ראשון לציון`, `פלאנט אילון`.
-  - `date`: `YYYY-MM-DD` in Israel time, today by default.
-  - `after`: `HH:MM`, earliest start time. For today the default is now.
-  - `chain`: `yes_planet`, `rav_hen`, `cinema_city` or `movieland`.
-  - `tag`: only showings with this tag, e.g. `imax`, `dubbed`, `vip`, `3d`.
-- `movie_dates`: every upcoming date a movie can be booked for, by cinema, and what opened lately. Arguments: `movie` (required), `where`, `chain`, `opened_within_hours` (24 by default).
-  - `dates`: each date with its cinemas and start times.
-  - `opened`: showings on a date and cinema the server first saw in the last `opened_within_hours`, each with its `book_url`. Asking again inside that window gives the same answer.
-- `list_cinemas`: each chain's cinemas with their city.
+Cinema City's own site does not publish its showtimes in a form this server reads, so they come from seret.co.il. That covers the regular weekly schedule; a one-off advance sale may be missing.
 
-### Knowing when a new date opens
+Example prompts:
+- "What time is Avengers playing in Haifa tonight after 21:00?"
+- "Any IMAX showings of Dune in Rishon LeZion on Friday?"
+- "Which movies are dubbed at Cinema City Glilot tomorrow morning?"
+- "Check every day whether tickets for the new Avatar opened at Yes Planet Ayalon, and tell me when they do."
 
-The server notices a new date only when `movie_dates` is called. The first call for a movie and place records what is already on sale and reports none of it. Later calls report what appeared since.
+## How it runs
 
-So run it on a schedule with the same `movie` and `where`, for example once a day from a scheduled agent task: "call movie_dates for הנוקמים in חיפה and tell me if opened is not empty". Keep `opened_within_hours` a bit longer than the gap between runs. When a chain opens sales for a new date, the next run lists it under `opened` with the link to pick seats and pay.
+| Mode | Runs on | Transport | Who signs in | Use it when |
+|---|---|---|---|---|
+| Local | your computer, started by your AI app | stdio | nobody: there is no account | one person, one computer |
+| Hosted | a server you run (Docker) | Streamable HTTP at `/mcp` | clients send a static bearer token | phone, several apps or people, scheduled checks |
 
-Cinema City's regular weekly schedule is covered; its one-off advance sales may not be on seret.co.il.
+Supports both, from the same code.
+There are no credentials for the cinemas in either mode. The only saved data is `seen.json`, the notes of `movie_dates`: in `~/.il-movies-mcp` locally, in the `/data` volume when hosted.
 
-A showing looks like this:
+## Install
 
-```json
-{
-  "chain": "rav_hen",
-  "cinema": "רב חן דיזינגוף",
-  "city": "תל אביב",
-  "movie": "...",
-  "minutes": 149,
-  "time": "2026-12-20T16:30",
-  "hall": "אולם 1",
-  "tags": ["2d", "subbed"],
-  "seats_free_pct": 99,
-  "book_url": "https://www.rav-hen.co.il/rh/booking-router/launch/..."
-}
-```
+### Local (stdio)
 
-A show that starts before 05:00 is listed under the evening before, in every chain. Feed answers are kept in memory for 5 minutes (15 for seret.co.il pages), so a new showing can take that long to appear.
-
-At most 120 showings come back; a `note` says how many were left out. When a title search finds nothing, `playing` lists the titles showing that day. A chain that did not answer is listed under `skipped`, and the others still answer.
-
-## Run
-
-Needs Node 22 or newer.
-
-```sh
-npm install
-node src/index.js                       # MCP over stdio
-node src/index.js find "הנוקמים" "חיפה"   # one search from the shell: movie, where, date
-node src/index.js dates "הנוקמים" "חיפה"  # the movie's open dates and what opened since the last run
-```
+Requires Node.js 22 or newer.
 
 Claude Code:
 
-```sh
-claude mcp add il-movies -- node /path/to/il-movies-mcp/src/index.js
+    claude mcp add il-movies -- npx -y github:enudler/il-movies-mcp
+
+Claude Desktop, Cursor and other apps with a JSON config:
+
+```json
+{
+  "mcpServers": {
+    "il-movies": {
+      "command": "npx",
+      "args": ["-y", "github:enudler/il-movies-mcp"]
+    }
+  }
+}
 ```
 
-### Over HTTP
+From a clone: `git clone https://github.com/enudler/il-movies-mcp.git`, `npm install`, then use `"command": "node"` and `"args": ["/absolute/path/to/il-movies-mcp/src/index.js"]`.
 
-```sh
-MCP_TRANSPORT=http MCP_AUTH_TOKEN=<16+ characters> node src/index.js
+### Hosted (Docker)
+
+```bash
+git clone https://github.com/enudler/il-movies-mcp.git
+cd il-movies-mcp
+cp .env.example .env         # set MCP_AUTH_TOKEN (openssl rand -hex 32)
+docker compose up -d --build
 ```
 
-Serves `POST /mcp` on `127.0.0.1:3000` (`HOST`, `PORT`), which needs `Authorization: Bearer <MCP_AUTH_TOKEN>`, and `GET /healthz`.
+The included `compose.yaml`:
 
-`compose.yaml` runs it in Docker on a private network named `proxy-network`, with no published port: put an MCP gateway in front of it. Copy `.env.example` to `.env` and set `MCP_AUTH_TOKEN`.
+```yaml
+services:
+  il-movies-mcp:
+    image: ghcr.io/enudler/il-movies-mcp:latest
+    build: .
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?set MCP_AUTH_TOKEN in .env}
+    volumes:
+      - movies-data:/data
+    ports:
+      - "127.0.0.1:3000:3000"
 
-## Privacy
-
-The only thing stored is `seen.json` in `DATA_DIR` (`./data` by default, `/data` in Docker): the movie searches `movie_dates` was asked about and the dates it saw for them. The only outgoing requests are to the chains' public showtime feeds and seret.co.il's listings, and they carry no personal details.
-
-## Test
-
-```sh
-npm test            # offline: logic, the HTTP handler, and the sources against answers captured from the real sites
-npm run test:live   # asks the real sites, to notice when a chain changes its feed
+volumes:
+  movies-data:
 ```
+
+The image is built for amd64 and arm64, runs as a non-root user and has a health check on `/healthz`.
+It listens on `127.0.0.1:3000` only: put an HTTPS reverse proxy or an MCP gateway in front of it. Then connect a client:
+
+    claude mcp add --transport http il-movies https://movies.example.com/mcp \
+      --header "Authorization: Bearer <MCP_AUTH_TOKEN>"
+
+## Sign in
+
+There is nothing to sign in to. The showtime feeds are public, and the server never touches an account at any cinema.
+Hosted mode has one secret, `MCP_AUTH_TOKEN`, which protects your server, not a cinema account. Put it in `.env` and in your client's settings, never in the chat.
+Booking happens in your browser, on the chain's page, with whatever account or card you use there.
+
+## Configuration
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MCP_TRANSPORT` | `stdio` | `http` runs the hosted server. The Docker image sets it. |
+| `MCP_AUTH_TOKEN` | none | Hosted only, required: the bearer token (16+ characters) every `/mcp` call must send. The server refuses to start without it. |
+| `HOST` | `127.0.0.1` | Address the HTTP server binds to. The Docker image sets `0.0.0.0`, and compose publishes the port on `127.0.0.1` only. |
+| `PORT` | `3000` | HTTP port. |
+| `MOVIES_DATA_DIR` | `~/.il-movies-mcp` | Where `seen.json` lives. `/data` in Docker. |
+
+Risky switches: none. No tool books, holds, pays or changes anything at a cinema.
+
+## Tools
+
+3 tools.
+
+| Tool | What it does | Changes anything? |
+|---|---|---|
+| `find_showtimes` | Showings for one day, earliest first, with booking links. Filters: `movie`, `where` (cinema or city), `date`, `after`, `chain`, `tag`. | No |
+| `movie_dates` | Every date a movie is on sale, by cinema, and the dates first seen in the last `opened_within_hours` (24 by default). | Only its own notes: which dates it has seen, in `seen.json` |
+| `list_cinemas` | Each chain's cinemas with their city. | No |
+
+Good to know:
+- A show that starts before 05:00 is listed under the evening before.
+- `find_showtimes` returns at most 120 showings and says how many it left out. When a title finds nothing, `playing` lists what is showing. A chain that did not answer is listed under `skipped`, and the others still answer.
+- `movie_dates` notices a new date only when it is called. Its first call for a movie and place records what is already on sale and reports none of it; later calls report what appeared since. Keep `opened_within_hours` a bit longer than the gap between scheduled runs. Asking again inside that window gives the same answer.
+- Feed answers are kept in memory for 5 minutes, seret.co.il pages for 15, so a new showing can take that long to appear.
+
+## Security and privacy
+
+- Data: the server reads public showtimes. It reads nothing about you and has no account anywhere.
+- What leaves the machine: requests to `planetcinema.co.il`, `rav-hen.co.il`, `movieland.co.il` and `seret.co.il`. They carry a date and a cinema id, never your search words or anything personal.
+- Storage: `seen.json` holds the movie and place words `movie_dates` was asked about and the dates it saw. It is written with file mode 0600, keeps the 200 most recently asked searches, and forgets dates once they pass.
+- Writes: none outside that file. All three tools are marked non-destructive; `find_showtimes` and `list_cinemas` are marked read-only.
+- Links: a booking link is passed on only when it is https on the chain's own host; anything else in a feed is dropped.
+- Site text is untrusted: movie and cinema names come from the chains' sites and reach the model as-is.
+- Hosted clients: every `/mcp` call needs the bearer token, compared in constant time. Request bodies are capped at 1 MB. There is no sign-in page and no OAuth, so one token means one shared server; give it only to your own clients.
+- Hosting: serve it over HTTPS only and keep port 3000 off the network.
+- Logs: start-up and unexpected errors only. No requests, searches or tokens.
+- It never books, holds seats, pays, solves a CAPTCHA or works around a site's bot check. That is why ordering stays a link, and why Yes Planet and Rav Hen show a share of free seats instead of a seat map.
+
+Found a security problem? Report it privately through this repository's Security → Report a vulnerability.
+
+## Development
+
+    npm install
+    npm test              # offline: logic, the HTTP handler, and the sources against answers captured from the real sites
+    npm run test:live     # asks the real sites, to notice when a chain changes its feed
+    npm start             # local stdio server
+    npm run start:server  # HTTP server on 127.0.0.1:3000; needs MCP_AUTH_TOKEN
+
+    node src/index.js find "הנוקמים" "חיפה"    # one search from the shell: movie, where, date
+    node src/index.js dates "הנוקמים" "חיפה"   # the movie's open dates and what opened since the last run
 
 ## License
 
-MIT
+MIT. Unofficial: not affiliated with Yes Planet, Rav Hen, Cinema City, Movieland or seret.co.il.

@@ -1,5 +1,5 @@
 import { businessDay } from "../showtimes.js";
-import { getJson } from "./http.js";
+import { getJson, linkOn } from "./http.js";
 
 export const name = "movieland";
 export const label = "Movieland מובילנד";
@@ -27,7 +27,7 @@ export async function upcoming(keep) {
         day: businessDay(d.Date),
         tags: [d.ThreeD ? "3d" : "2d", d.Dubbed && "dubbed", d.IsVip && "vip"].filter(Boolean),
         language: d.SiteGroup?.trim() || undefined,
-        book_url: d.BookingNativeUrl,
+        book_url: linkOn(d.BookingNativeUrl, "biggerpicture.ai", "movieland.co.il"),
       })),
   );
 }

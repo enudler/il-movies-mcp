@@ -4,7 +4,7 @@ import test, { beforeEach, mock } from "node:test";
 import { findShowtimes, movieDates } from "../src/showtimes.js";
 import * as cinemaCity from "../src/sources/cinemacity.js";
 import { ravHen, yesPlanet } from "../src/sources/cineworld.js";
-import { clearCache } from "../src/sources/http.js";
+import { clearCache, linkOn } from "../src/sources/http.js";
 import * as movieland from "../src/sources/movieland.js";
 
 // Cut from the chains' real answers of 2026-12-19; the seret page is kept in its own windows-1255 bytes.
@@ -94,4 +94,12 @@ test("movie_dates groups by evening across chains", async () => {
   assert.deepEqual(dates.map((d) => [d.date, d.cinemas.map((c) => [c.cinema, c.times])]), [
     ["2026-12-19", [["מובילנד חיפה", ["20:15"]], ["פלאנט חיפה", ["21:00", "21:00", "21:00", "00:00"]]]],
   ]);
+});
+
+test("a booking link is passed on only when it is https on the chain's own host", () => {
+  const ok = "https://www.planetcinema.co.il/il/booking-router/launch/1/2?lang=he";
+  assert.equal(linkOn(ok, "planetcinema.co.il"), ok);
+  for (const bad of ["http://www.planetcinema.co.il/x", "https://planetcinema.co.il.evil.example/x", "https://evilplanetcinema.co.il/x", "javascript:alert(1)", undefined]) {
+    assert.equal(linkOn(bad, "planetcinema.co.il"), undefined);
+  }
 });

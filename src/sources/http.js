@@ -24,3 +24,13 @@ export async function get(url) {
 // Showtimes change slowly and one question can need dozens of feed pages, so each is kept for a few minutes.
 export const FEED_TTL_MS = 5 * 60_000;
 export const getJson = (url, ttlMs = FEED_TTL_MS) => cached(url, ttlMs, async () => (await get(url)).json());
+
+/** A link from a feed is passed on to the user only when it is https on one of the chain's own hosts. */
+export function linkOn(url, ...hosts) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "https:" && hosts.some((h) => hostname === h || hostname.endsWith(`.${h}`)) ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}

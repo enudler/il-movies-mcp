@@ -35,6 +35,16 @@ const failures = (results, used) => results.flatMap((r, i) => (r.status === "rej
 const tidy = ({ aka, day, sold_out, ...rest }) => ({ ...rest, ...(sold_out && { sold_out }) });
 const HOUR_MS = 3_600_000;
 const BASELINE = 0;
+const MAX_SEARCHES = 200;
+
+/** Drops dates that have passed and searches left with nothing, and keeps only the most recently asked searches. */
+export function prune(all, today, max = MAX_SEARCHES) {
+  const kept = Object.entries(all).flatMap(([search, chains]) => {
+    const live = Object.entries(chains).map(([chain, seen]) => [chain, Object.fromEntries(Object.entries(seen).filter(([id]) => id >= today))]);
+    return live.some(([, seen]) => Object.keys(seen).length) ? [[search, Object.fromEntries(live)]] : [];
+  });
+  return Object.fromEntries(kept.slice(-max));
+}
 
 /**
  * Every date the movie can be booked for, and the date and cinema pairs first seen in the last `opened_within_hours`.
@@ -52,17 +62,21 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   const today = now.slice(0, 10);
 
   const all = await store.load();
-  const search = (all[[movie, where].map(fold).join("|")] ??= {});
+  const key = [movie, where].map(fold).join("|");
+  // Taken out and put back last: the file keeps searches in the order they were last asked.
+  const search = all[key] ?? {};
+  delete all[key];
+  all[key] = search;
   const rows = results.flatMap((r, i) => {
     if (r.status === "rejected") return [];
     const live = r.value.filter((s) => wanted.has(s) && s.time >= now);
     const known = search[used[i].name];
-    const seen = Object.fromEntries(Object.entries(known ?? {}).filter(([id]) => id >= today));
+    const seen = { ...known };
     for (const s of live) seen[idOf(s)] ??= known ? nowMs : BASELINE;
     search[used[i].name] = seen;
     return live.map((s) => ({ ...s, first_seen: seen[idOf(s)] }));
   });
-  await store.save(all);
+  await store.save(prune(all, today));
   rows.sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema));
   const opened = rows.filter((s) => s.first_seen > nowMs - opened_within_hours * HOUR_MS);
 
