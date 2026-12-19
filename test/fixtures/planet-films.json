@@ -1,0 +1,24 @@
+{
+ "body": {
+  "films": [
+   {
+    "id": "7879s2r",
+    "name": "הנוקמים: עלייתו של ד\"ר דום",
+    "length": 149,
+    "link": "https://www.planetcinema.co.il/films/avengers-doomsday/7879s2r"
+   },
+   {
+    "id": "8105s2r",
+    "name": "חולית: חלק שלישי",
+    "length": 150,
+    "link": "https://www.planetcinema.co.il/films/dune-part-three/8105s2r"
+   },
+   {
+    "id": "8105s2r1",
+    "name": "חולית: חלק שלישי - הרצאה ברוסית",
+    "length": 190,
+    "link": "https://www.planetcinema.co.il/films/dune-part-three-ru/8105s2r1"
+   }
+  ]
+ }
+}

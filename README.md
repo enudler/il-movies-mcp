@@ -16,7 +16,7 @@ Not affiliated with any of the chains.
 ## Tools
 
 - `find_showtimes`: showings for one day, earliest first. All arguments are optional.
-  - `movie`: words from the title. Titles are in Hebrew. An English title works for films Yes Planet or Rav Hen also show in the same search: they carry the English name, and the same Hebrew title is then found in the other chains.
+  - `movie`: words from the title. Titles are in Hebrew. An English title works for any film Yes Planet or Rav Hen sell: their film lists carry the English name, and the same Hebrew title is then found in every chain.
   - `where`: words from the cinema or city name, e.g. `ראשון לציון`, `פלאנט אילון`.
   - `date`: `YYYY-MM-DD` in Israel time, today by default.
   - `after`: `HH:MM`, earliest start time. For today the default is now.

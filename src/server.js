@@ -38,7 +38,7 @@ export function createServer(sources = SOURCES, store = seenStore) {
   server.tool(
     "find_showtimes",
     "Movie showtimes in Israeli cinemas (Yes Planet, Rav Hen, Cinema City, Movieland) for one day, earliest first. " +
-      "Titles are the chains' Hebrew names, so search in Hebrew ('הנוקמים'); an English title works for films Yes Planet or Rav Hen also show that day. " +
+      "Titles are the chains' Hebrew names, so search in Hebrew ('הנוקמים'); an English title works for any film Yes Planet or Rav Hen sell, in every chain. " +
       "When a movie search finds nothing, playing lists the titles showing that day. " +
       "To order: give the user book_url, the chain's own page for that showing, where they pick seats and pay; this server holds no seats and takes no payment. " +
       "Cinema City showtimes come from seret.co.il's listing and reach about a week ahead; its book_url is the cinema's page, where the user picks the showing again. " +
@@ -64,7 +64,7 @@ export function createServer(sources = SOURCES, store = seenStore) {
       "An empty dates list means the chains do not sell the movie yet; keep checking. " +
       "Cinema City comes from seret.co.il's listing: its regular weekly schedule is there, one-off advance sales may not be.",
     {
-      movie: z.string().min(2).describe("Words from the title, in Hebrew; an English title works for films Yes Planet or Rav Hen sell"),
+      movie: z.string().min(2).describe("Words from the title, in Hebrew; an English title works for any film Yes Planet or Rav Hen sell"),
       where: z.string().optional().describe("Words from the cinema or city name, in Hebrew"),
       chain: CHAIN,
       opened_within_hours: z.number().positive().max(24 * 30).optional().describe("How far back opened looks; 24 by default. Set it to a bit more than the gap between scheduled checks"),

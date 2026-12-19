@@ -21,13 +21,13 @@ export function matcher(query) {
   };
 }
 
-/**
- * Rows the query names. Only Yes Planet and Rav Hen carry an English name (`aka`), so a title one of their rows matched
- * also brings the other chains' rows with that same Hebrew title.
- */
-export function byTitle(rows, movie) {
+/** English names for Hebrew titles, from every source that has them, whatever chain or place the question is about. */
+const aliases = async (sources) => (await Promise.allSettled(sources.map((s) => s.titles?.() ?? []))).flatMap((r) => r.value ?? []);
+
+/** Rows the query names, by their own title or by an alias of that same Hebrew title. */
+export function byTitle(rows, movie, known = []) {
   const names = matcher(movie);
-  const titles = new Set(rows.filter((s) => names(s.movie, s.aka)).map((s) => fold(s.movie)));
+  const titles = new Set([...rows, ...known].filter((s) => names(s.movie, s.aka)).map((s) => fold(s.movie)));
   return rows.filter((s) => titles.has(fold(s.movie)));
 }
 
@@ -45,7 +45,7 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   const used = sources.filter((s) => !chain || s.name === chain);
   const inPlace = where ? matcher(where) : () => true;
   const results = await Promise.allSettled(used.map((s) => s.upcoming((c) => inPlace(s.label, c.name, c.city))));
-  const wanted = new Set(byTitle(results.flatMap((r) => r.value ?? []), movie));
+  const wanted = new Set(byTitle(results.flatMap((r) => r.value ?? []), movie, await aliases(sources)));
   const idOf = (s) => `${s.day}|${s.cinema}`;
   // Israel wall time read as UTC: only differences are used.
   const nowMs = Date.parse(`${now}Z`);
@@ -86,7 +86,7 @@ export async function findShowtimes({ movie, where, date, chain, after, tag }, s
   const inPlace = where ? matcher(where) : () => true;
   const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => inPlace(s.label, c.name, c.city))));
   const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from && (!tag || s.tags.includes(tag.toLowerCase())));
-  const named = movie ? byTitle(upcoming, movie) : upcoming;
+  const named = movie ? byTitle(upcoming, movie, await aliases(sources)) : upcoming;
   const showings = named
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
     .map(tidy);

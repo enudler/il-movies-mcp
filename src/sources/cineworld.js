@@ -1,7 +1,8 @@
 import { getJson } from "./http.js";
 
 const FORMAT = /^(2d|3d|imax|4dx|vip|screenx|dubbed|subbed)$/;
-const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 const slugWords = (link) => link?.match(/\/films\/([^/]+)\//)?.[1].replaceAll("-", " ");
 
 /** Yes Planet and Rav Hen run the same site software under different hosts and tenant ids. */
@@ -42,6 +43,10 @@ function chain(name, label, base, tenant) {
     });
   }
 
+  // Every film the chain sells, with the English words of its page address: the only English names any chain gives.
+  const titles = async () =>
+    (await getJson(`${api}/films/until/${until()}?attr=&lang=he_IL`, HOUR_MS)).body.films.map((f) => ({ movie: f.name, aka: slugWords(f.link) }));
+
   const wanted = async (keep) => (await cinemas()).filter(keep);
   const showings = async (date, keep) => (await Promise.all((await wanted(keep)).map((c) => day(c, date)))).flat();
 
@@ -56,7 +61,7 @@ function chain(name, label, base, tenant) {
     return perCinema.flat(2);
   }
 
-  return { name, label, cinemas, showings, upcoming };
+  return { name, label, cinemas, showings, upcoming, titles };
 }
 
 export const yesPlanet = chain("yes_planet", "Yes Planet יס פלאנט", "https://www.planetcinema.co.il/il", 10100);

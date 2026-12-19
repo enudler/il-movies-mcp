@@ -11,6 +11,7 @@ import * as movieland from "../src/sources/movieland.js";
 const fixture = (file) => fs.readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
 const ROUTES = [
   [/planetcinema.*\/cinemas\/with-event\//, "planet-cinemas.json"],
+  [/planetcinema.*\/films\/until\//, "planet-films.json"],
   [/planetcinema.*\/film-events\/in-cinema\/\d+\/at-date\/2026-12-19/, "planet-day.json"],
   [/movieland\.co\.il\/api\/Events/, "movieland-events.json"],
   [/seret\.co\.il\/movies\/s_theatres\.asp\?TID=112$/, "seret-theatre.html"],
@@ -75,12 +76,21 @@ test("a chain that is down is skipped and the others answer", async () => {
   assert.deepEqual([...new Set(out.showings.map((s) => s.chain))].sort(), ["movieland", "yes_planet"]);
 });
 
-test("an English title reaches Movieland through Yes Planet's alias; movie_dates groups by evening", async () => {
-  const sources = [yesPlanet, movieland];
-  const found = await findShowtimes({ movie: "Avengers", date: "2026-12-19", after: "00:00" }, sources, "2026-12-19T10:00");
-  assert.ok(found.showings.some((s) => s.chain === "movieland") && found.showings.every((s) => s.movie.includes("הנוקמים")));
+test("an English title works where Yes Planet has no cinema, and when only another chain is asked", async () => {
+  const sources = [yesPlanet, ravHen, movieland];
   const store = { load: async () => ({}), save: async () => {} };
-  const { dates } = await movieDates({ movie: "avengers", where: "חיפה" }, sources, store, "2026-12-19T10:00");
+  const netanya = await movieDates({ movie: "avengers", where: "נתניה" }, sources, store, "2026-12-19T10:00");
+  assert.deepEqual(netanya.dates, [{ date: "2026-12-19", cinemas: [{ chain: "movieland", cinema: "מובילנד נתניה", movie: 'הנוקמים: עלייתו של ד"ר דום', times: ["00:00"] }] }]);
+
+  const only = await findShowtimes({ movie: "Dune", chain: "movieland", date: "2026-12-19", after: "00:00" }, sources, "2026-12-19T10:00");
+  assert.deepEqual([...new Set(only.showings.map((s) => s.movie))], ["חולית חלק שלישי"]);
+  const avengers = await findShowtimes({ movie: "Avengers Doomsday", chain: "movieland", date: "2026-12-19", after: "00:00" }, sources, "2026-12-19T10:00");
+  assert.deepEqual(avengers.showings.map((s) => s.cinema), ["מובילנד חיפה", "מובילנד בת ים", "מובילנד נתניה"]);
+});
+
+test("movie_dates groups by evening across chains", async () => {
+  const store = { load: async () => ({}), save: async () => {} };
+  const { dates } = await movieDates({ movie: "avengers", where: "חיפה" }, [yesPlanet, movieland], store, "2026-12-19T10:00");
   assert.deepEqual(dates.map((d) => [d.date, d.cinemas.map((c) => [c.cinema, c.times])]), [
     ["2026-12-19", [["מובילנד חיפה", ["20:15"]], ["פלאנט חיפה", ["21:00", "21:00", "21:00", "00:00"]]]],
   ]);
