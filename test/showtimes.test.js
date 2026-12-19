@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findShowtimes, israelNow, matcher, movieDates } from "../src/showtimes.js";
+import { businessDay, byTitle, findShowtimes, israelNow, matcher, movieDates } from "../src/showtimes.js";
 
-const show = (movie, time, cinema = "פלאנט אילון", extra = {}) => ({ chain: "a", cinema, city: "רמת גן", movie, time, tags: [], book_url: "u", ...extra });
+const show = (movie, time, cinema = "פלאנט אילון", extra = {}) => ({ chain: "a", cinema, city: "רמת גן", movie, time, day: businessDay(time), tags: [], book_url: "u", ...extra });
 const source = (name, rows) => ({ name, label: name, showings: async (date, keep) => rows.filter((r) => keep({ name: r.cinema, city: r.city })) });
 const NOW = "2026-12-20T18:00";
 
@@ -41,9 +41,9 @@ test("no title match lists what is playing", async () => {
 test("movie_dates: what is on sale at the first check is baseline; later dates are reported for the window, however often asked", async () => {
   let saved = {};
   const store = { load: async () => structuredClone(saved), save: async (all) => (saved = all) };
-  const lateShow = show("א", "2026-12-22T00:30", "פלאנט אילון", { day: "2026-12-21" });
+  const lateShow = show("א", "2026-12-22T00:30");
   let rows = [show("א", "2026-12-20T20:00"), show("א", "2026-12-20T22:00"), show("א", "2026-12-19T20:00"), lateShow, show("ב", "2026-12-22T20:00")];
-  const src = (name) => ({ name, label: name, upcoming: async (isMovie) => rows.filter((r) => isMovie(r.movie)).map((r) => ({ ...r, chain: name })) });
+  const src = (name) => ({ name, label: name, upcoming: async () => rows.map((r) => ({ ...r, chain: name })) });
   const down = { ...src("b"), upcoming: async () => { throw new Error("down"); } };
   const opened = (out) => out.opened.map((s) => [s.chain, s.time, s.cinema]);
 
@@ -59,4 +59,25 @@ test("movie_dates: what is on sale at the first check is baseline; later dates a
   assert.deepEqual(opened(await movieDates({ movie: "א" }, [src("a"), src("b")], store, "2026-12-21T20:00")), expected);
   assert.deepEqual(opened(await movieDates({ movie: "א" }, [src("a"), src("b")], store, "2026-12-22T10:00")), []);
   assert.deepEqual(opened(await movieDates({ movie: "א", opened_within_hours: 48 }, [src("a")], store, "2026-12-22T10:00")), expected);
+});
+
+test("a show before 05:00 belongs to the evening before, across a month end", () => {
+  assert.deepEqual(["2026-12-20T00:30", "2027-01-01T04:59", "2026-12-20T05:00"].map(businessDay), ["2026-12-19", "2026-12-31", "2026-12-20"]);
+});
+
+test("after midnight, today is still last evening: the late shows left are listed", async () => {
+  const rows = [show("א", "2026-12-20T22:00"), show("א", "2026-12-21T00:30"), show("א", "2026-12-21T01:30"), show("א", "2026-12-21T20:00")];
+  const out = await findShowtimes({}, [source("a", rows.filter((r) => r.day === "2026-12-20"))], "2026-12-21T00:45");
+  assert.deepEqual([out.date, out.showings.map((s) => s.time)], ["2026-12-20", ["2026-12-21T01:30"]]);
+});
+
+test("an English title found through one chain's alias brings the same Hebrew title from the others", () => {
+  const rows = [show("חולית: חלק שלישי", "2026-12-20T18:00", "פלאנט", { aka: "dune part three" }), show("חולית חלק שלישי", "2026-12-20T19:00", "מובילנד"), show("חולית", "2026-12-20T20:00", "מובילנד")];
+  assert.deepEqual(byTitle(rows, "Dune").map((s) => s.cinema), ["פלאנט", "מובילנד"]);
+  assert.deepEqual(byTitle(rows.slice(1), "Dune"), []);
+});
+
+test("tag keeps only that format", async () => {
+  const rows = [show("א", "2026-12-20T20:00", "פלאנט אילון", { tags: ["2d", "imax"] }), show("א", "2026-12-20T21:00")];
+  assert.deepEqual((await findShowtimes({ tag: "IMAX" }, [source("a", rows)], NOW)).showings.map((s) => s.time), ["2026-12-20T20:00"]);
 });

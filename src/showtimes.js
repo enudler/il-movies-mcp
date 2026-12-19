@@ -3,6 +3,12 @@ const MAX_TITLES = 60;
 
 export const israelNow = (date = new Date()) => date.toLocaleString("sv-SE", { timeZone: "Asia/Jerusalem" }).slice(0, 16).replace(" ", "T");
 
+/** A show that starts before 05:00 belongs to the evening before, as Yes Planet and Rav Hen file it. */
+export function businessDay(time) {
+  const date = time.slice(0, 10);
+  return time.slice(11, 16) < "05:00" ? new Date(Date.parse(`${date}T12:00Z`) - 86_400_000).toISOString().slice(0, 10) : date;
+}
+
 // "ד"ר דום" should find "דר דום": quotes and geresh are dropped, other punctuation splits words.
 const fold = (text) => String(text ?? "").toLowerCase().replace(/['"`׳״]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -15,9 +21,18 @@ export function matcher(query) {
   };
 }
 
+/**
+ * Rows the query names. Only Yes Planet and Rav Hen carry an English name (`aka`), so a title one of their rows matched
+ * also brings the other chains' rows with that same Hebrew title.
+ */
+export function byTitle(rows, movie) {
+  const names = matcher(movie);
+  const titles = new Set(rows.filter((s) => names(s.movie, s.aka)).map((s) => fold(s.movie)));
+  return rows.filter((s) => titles.has(fold(s.movie)));
+}
+
 const failures = (results, used) => results.flatMap((r, i) => (r.status === "rejected" ? [{ chain: used[i].name, reason: String(r.reason?.message ?? r.reason) }] : []));
 const tidy = ({ aka, day, sold_out, ...rest }) => ({ ...rest, ...(sold_out && { sold_out }) });
-const dayOf = (s) => s.day ?? s.time.slice(0, 10);
 const HOUR_MS = 3_600_000;
 const BASELINE = 0;
 
@@ -29,8 +44,9 @@ const BASELINE = 0;
 export async function movieDates({ movie, where, chain, opened_within_hours = 24 }, sources, store, now = israelNow()) {
   const used = sources.filter((s) => !chain || s.name === chain);
   const inPlace = where ? matcher(where) : () => true;
-  const results = await Promise.allSettled(used.map((s) => s.upcoming(matcher(movie), (c) => inPlace(s.label, c.name, c.city))));
-  const idOf = (s) => `${dayOf(s)}|${s.cinema}`;
+  const results = await Promise.allSettled(used.map((s) => s.upcoming((c) => inPlace(s.label, c.name, c.city))));
+  const wanted = new Set(byTitle(results.flatMap((r) => r.value ?? []), movie));
+  const idOf = (s) => `${s.day}|${s.cinema}`;
   // Israel wall time read as UTC: only differences are used.
   const nowMs = Date.parse(`${now}Z`);
   const today = now.slice(0, 10);
@@ -39,7 +55,7 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   const search = (all[[movie, where].map(fold).join("|")] ??= {});
   const rows = results.flatMap((r, i) => {
     if (r.status === "rejected") return [];
-    const live = r.value.filter((s) => s.time >= now);
+    const live = r.value.filter((s) => wanted.has(s) && s.time >= now);
     const known = search[used[i].name];
     const seen = Object.fromEntries(Object.entries(known ?? {}).filter(([id]) => id >= today));
     for (const s of live) seen[idOf(s)] ??= known ? nowMs : BASELINE;
@@ -52,7 +68,7 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
 
   const dates = new Map();
   for (const s of rows) {
-    const cinemas = dates.get(dayOf(s)) ?? dates.set(dayOf(s), new Map()).get(dayOf(s));
+    const cinemas = dates.get(s.day) ?? dates.set(s.day, new Map()).get(s.day);
     (cinemas.get(s.cinema) ?? cinemas.set(s.cinema, { chain: s.chain, cinema: s.cinema, movie: s.movie, times: [] }).get(s.cinema)).times.push(s.time.slice(11));
   }
   return {
@@ -63,14 +79,14 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   };
 }
 
-export async function findShowtimes({ movie, where, date, chain, after }, sources, now = israelNow()) {
-  const day = date ?? now.slice(0, 10);
-  const from = after ? `${day}T${after}` : day === now.slice(0, 10) ? now : `${day}T00:00`;
+export async function findShowtimes({ movie, where, date, chain, after, tag }, sources, now = israelNow()) {
+  const day = date ?? businessDay(now);
+  const from = after ? `${day}T${after}` : day === businessDay(now) ? now : `${day}T00:00`;
   const used = sources.filter((s) => !chain || s.name === chain);
   const inPlace = where ? matcher(where) : () => true;
   const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => inPlace(s.label, c.name, c.city))));
-  const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from);
-  const named = movie ? upcoming.filter((s) => matcher(movie)(s.movie, s.aka)) : upcoming;
+  const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from && (!tag || s.tags.includes(tag.toLowerCase())));
+  const named = movie ? byTitle(upcoming, movie) : upcoming;
   const showings = named
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
     .map(tidy);

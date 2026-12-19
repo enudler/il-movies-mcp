@@ -1,3 +1,6 @@
+import { businessDay } from "../showtimes.js";
+import { cached, get } from "./http.js";
+
 export const name = "cinema_city";
 export const label = "Cinema City סינמה סיטי";
 
@@ -27,6 +30,7 @@ export function parse(html, cinema) {
       city: cinema.city,
       movie,
       time: `${yyyy}-${mm}-${dd}T${hour}`,
+      day: businessDay(`${yyyy}-${mm}-${dd}T${hour}`),
       ...(hall && { hall: hall.trim() }),
       tags: TAGS.filter(([re]) => re.test(note)).map(([, tag]) => tag),
       book_url: `https://www.cinema-city.co.il/city/${cinema.slug}`,
@@ -34,28 +38,13 @@ export function parse(html, cinema) {
   });
 }
 
-const TTL_MS = 15 * 60_000;
-const pages = new Map();
-
-// One page holds a cinema's whole week, so it is kept for 15 minutes instead of being fetched for every question.
-function week(cinema) {
-  const hit = pages.get(cinema.tid);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.rows;
-  const rows = fetch(`https://www.seret.co.il/movies/s_theatres.asp?TID=${cinema.tid}`, { signal: AbortSignal.timeout(20_000) })
-    .then(async (res) => {
-      if (!res.ok) throw new Error(`seret.co.il answered ${res.status}`);
-      return parse(new TextDecoder("windows-1255").decode(await res.arrayBuffer()), cinema);
-    })
-    .catch((e) => {
-      pages.delete(cinema.tid);
-      throw e;
-    });
-  pages.set(cinema.tid, { at: Date.now(), rows });
-  return rows;
-}
-
-const all = async (keep) => (await Promise.all(CINEMAS.filter(keep).map(week))).flat();
+// One page holds a cinema's whole week, and it is someone else's site: 15 minutes between reads of the same page.
+const PAGE_TTL_MS = 15 * 60_000;
+const week = (cinema) => {
+  const url = `https://www.seret.co.il/movies/s_theatres.asp?TID=${cinema.tid}`;
+  return cached(url, PAGE_TTL_MS, async () => parse(new TextDecoder("windows-1255").decode(await (await get(url)).arrayBuffer()), cinema));
+};
 
 export const cinemas = async () => CINEMAS.map(({ chain, id, name, city }) => ({ chain, id, name, city }));
-export const showings = async (date, keep) => (await all(keep)).filter((s) => s.time.startsWith(date));
-export const upcoming = async (isMovie, keep) => (await all(keep)).filter((s) => isMovie(s.movie));
+export const upcoming = async (keep) => (await Promise.all(CINEMAS.filter(keep).map(week))).flat();
+export const showings = async (date, keep) => (await upcoming(keep)).filter((s) => s.day === date);

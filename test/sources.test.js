@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test, { beforeEach, mock } from "node:test";
+import { findShowtimes, movieDates } from "../src/showtimes.js";
+import * as cinemaCity from "../src/sources/cinemacity.js";
+import { ravHen, yesPlanet } from "../src/sources/cineworld.js";
+import { clearCache } from "../src/sources/http.js";
+import * as movieland from "../src/sources/movieland.js";
+
+// Cut from the chains' real answers of 2026-12-19; the seret page is kept in its own windows-1255 bytes.
+const fixture = (file) => fs.readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
+const ROUTES = [
+  [/planetcinema.*\/cinemas\/with-event\//, "planet-cinemas.json"],
+  [/planetcinema.*\/film-events\/in-cinema\/\d+\/at-date\/2026-12-19/, "planet-day.json"],
+  [/movieland\.co\.il\/api\/Events/, "movieland-events.json"],
+  [/seret\.co\.il\/movies\/s_theatres\.asp\?TID=112$/, "seret-theatre.html"],
+];
+let calls;
+beforeEach(() => {
+  clearCache();
+  calls = [];
+  mock.method(globalThis, "fetch", async (url) => {
+    calls.push(String(url));
+    if (/\/dates\/in-cinema\//.test(url)) return Response.json({ body: { dates: ["2026-12-19"] } });
+    const file = ROUTES.find(([re]) => re.test(url))?.[1];
+    return file ? new Response(fixture(file)) : new Response("", { status: 503 });
+  });
+});
+
+const everywhere = () => true;
+const haifa = (c) => c.city === "חיפה";
+
+test("Yes Planet: a show after midnight keeps its evening, the launch link, format tags and free seats", async () => {
+  const rows = await yesPlanet.showings("2026-12-19", haifa);
+  assert.equal(rows.length, 4);
+  const late = rows.find((r) => r.time === "2026-12-20T00:00");
+  assert.deepEqual(
+    { day: late.day, cinema: late.cinema, movie: late.movie, aka: late.aka, tags: late.tags, seats: late.seats_free_pct },
+    { day: "2026-12-19", cinema: "פלאנט חיפה", movie: 'הנוקמים: עלייתו של ד"ר דום', aka: "avengers doomsday", tags: ["2d", "4dx", "subbed"], seats: 75 },
+  );
+  assert.match(late.book_url, /^https:\/\/www\.planetcinema\.co\.il\/il\/booking-router\/launch\/\d+\/\d+\?lang=he$/);
+  assert.deepEqual(rows.map((r) => r.tags.filter((t) => !["2d", "subbed"].includes(t))), [["4dx"], ["screenx"], ["vip"], []]);
+});
+
+test("Yes Planet: only the wanted cinemas are fetched, and a second question reuses the answers", async () => {
+  await yesPlanet.showings("2026-12-19", haifa);
+  assert.equal(calls.filter((u) => u.includes("/film-events/")).length, 1);
+  await yesPlanet.upcoming(haifa);
+  assert.equal(calls.filter((u) => u.includes("/film-events/")).length, 1);
+});
+
+test("Movieland: tags, and its midnight show files under the evening before", async () => {
+  const rows = await movieland.showings("2026-12-19", everywhere);
+  const midnight = rows.find((r) => r.time === "2026-12-20T00:00");
+  assert.deepEqual([midnight.cinema, midnight.day], ["מובילנד נתניה", "2026-12-19"]);
+  assert.deepEqual(rows.find((r) => r.cinema === "מובילנד בת ים").tags, ["2d", "vip"]);
+  const dubbed = (await movieland.upcoming(everywhere)).find((r) => r.tags.includes("dubbed"));
+  assert.deepEqual([dubbed.language, dubbed.minutes > 0], ["מדובב לעברית, כתוביות בעברית", true]);
+  assert.deepEqual((await movieland.cinemas()).map((c) => c.city).sort(), ["בת ים", "הצוק ת\"א", "חיפה", "נתניה", "עפולה"]);
+});
+
+test("Cinema City: the windows-1255 listing gives Hebrew titles, halls and special-screen tags", async () => {
+  const glilot = (c) => c.city === "גלילות";
+  const rows = await cinemaCity.upcoming(glilot);
+  assert.equal(rows.length, 8);
+  assert.ok(rows.every((r) => /^[\u0590-\u05ff\d\s:"'.,!?()-]+$/.test(r.movie) && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(r.time)), JSON.stringify(rows.map((r) => r.movie)));
+  assert.ok(rows.some((r) => r.tags.length) && rows.some((r) => r.hall?.startsWith("אולם")));
+  assert.equal(rows[0].book_url, "https://www.cinema-city.co.il/city/glilot");
+  assert.equal(calls.length, 1);
+});
+
+test("a chain that is down is skipped and the others answer", async () => {
+  const out = await findShowtimes({ date: "2026-12-19", after: "00:00" }, [yesPlanet, ravHen, movieland], "2026-12-19T10:00");
+  assert.deepEqual(out.skipped, [{ chain: "rav_hen", reason: "www.rav-hen.co.il answered 503" }]);
+  assert.deepEqual([...new Set(out.showings.map((s) => s.chain))].sort(), ["movieland", "yes_planet"]);
+});
+
+test("an English title reaches Movieland through Yes Planet's alias; movie_dates groups by evening", async () => {
+  const sources = [yesPlanet, movieland];
+  const found = await findShowtimes({ movie: "Avengers", date: "2026-12-19", after: "00:00" }, sources, "2026-12-19T10:00");
+  assert.ok(found.showings.some((s) => s.chain === "movieland") && found.showings.every((s) => s.movie.includes("הנוקמים")));
+  const store = { load: async () => ({}), save: async () => {} };
+  const { dates } = await movieDates({ movie: "avengers", where: "חיפה" }, sources, store, "2026-12-19T10:00");
+  assert.deepEqual(dates.map((d) => [d.date, d.cinemas.map((c) => [c.cinema, c.times])]), [
+    ["2026-12-19", [["מובילנד חיפה", ["20:15"]], ["פלאנט חיפה", ["21:00", "21:00", "21:00", "00:00"]]]],
+  ]);
+});

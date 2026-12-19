@@ -1,21 +1,22 @@
 import { getJson } from "./http.js";
 
 const FORMAT = /^(2d|3d|imax|4dx|vip|screenx|dubbed|subbed)$/;
+const DAY_MS = 86_400_000;
 const slugWords = (link) => link?.match(/\/films\/([^/]+)\//)?.[1].replaceAll("-", " ");
 
 /** Yes Planet and Rav Hen run the same site software under different hosts and tenant ids. */
 function chain(name, label, base, tenant) {
   const api = `${base}/data-api-service/v1/quickbook/${tenant}`;
-  let cached;
+  const until = () => `${new Date().getFullYear() + 1}-12-31`;
 
-  // ponytail: the cinema list is kept until restart; add an expiry if a chain opens cinemas faster than this gets redeployed.
-  const cinemas = () =>
-    (cached ??= getJson(`${api}/cinemas/with-event/until/${new Date().getFullYear() + 1}-12-31?attr=&lang=he_IL`)
-      .then(({ body }) => body.cinemas.map((c) => ({ chain: name, id: c.id, name: c.displayName, city: c.addressInfo?.city, address: c.addressInfo?.address1 })))
-      .catch((e) => {
-        cached = undefined;
-        throw e;
-      }));
+  const cinemas = async () =>
+    (await getJson(`${api}/cinemas/with-event/until/${until()}?attr=&lang=he_IL`, DAY_MS)).body.cinemas.map((c) => ({
+      chain: name,
+      id: c.id,
+      name: c.displayName,
+      city: c.addressInfo?.city,
+      address: c.addressInfo?.address1,
+    }));
 
   async function day(cinema, date) {
     const { body } = await getJson(`${api}/film-events/in-cinema/${cinema.id}/at-date/${date}?attr=&lang=he_IL`);
@@ -30,7 +31,6 @@ function chain(name, label, base, tenant) {
         aka: slugWords(film?.link),
         minutes: film?.length,
         time: e.eventDateTime.slice(0, 16),
-        // A show after midnight belongs to the evening before.
         day: e.businessDay,
         hall: e.auditorium,
         tags: e.attributeIds.filter((a) => FORMAT.test(a)),
@@ -46,14 +46,14 @@ function chain(name, label, base, tenant) {
   const showings = async (date, keep) => (await Promise.all((await wanted(keep)).map((c) => day(c, date)))).flat();
 
   // The feed has no "dates of one film" call: every open date of each cinema is read, about 6 dates a cinema.
-  async function upcoming(isMovie, keep) {
+  async function upcoming(keep) {
     const perCinema = await Promise.all(
       (await wanted(keep)).map(async (c) => {
-        const { body } = await getJson(`${api}/dates/in-cinema/${c.id}/until/${new Date().getFullYear() + 1}-12-31?attr=&lang=he_IL`);
+        const { body } = await getJson(`${api}/dates/in-cinema/${c.id}/until/${until()}?attr=&lang=he_IL`);
         return Promise.all(body.dates.map((date) => day(c, date)));
       }),
     );
-    return perCinema.flat(2).filter((s) => isMovie(s.movie, s.aka));
+    return perCinema.flat(2);
   }
 
   return { name, label, cinemas, showings, upcoming };

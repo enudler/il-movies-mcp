@@ -1,6 +1,6 @@
 {
   "name": "il-movies-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server that finds movie showtimes in Israeli cinema chains and links to the chain's own seat and payment page",
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,8 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:live": "node --test live/feeds.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

@@ -1,3 +1,4 @@
+import { businessDay } from "../showtimes.js";
 import { getJson } from "./http.js";
 
 export const name = "movieland";
@@ -12,23 +13,23 @@ export async function cinemas() {
   return [...byId.values()];
 }
 
-const rows = (film, dates) =>
-  dates.map((d) => ({
-    chain: name,
-    cinema: cinemaOf(d).name,
-    city: cinemaOf(d).city,
-    movie: film.Name,
-    minutes: Number(film.LengthInMinutes) || undefined,
-    time: d.Date.slice(0, 16),
-    tags: [d.ThreeD ? "3d" : "2d", d.Dubbed && "dubbed", d.IsVip && "vip"].filter(Boolean),
-    language: d.SiteGroup?.trim() || undefined,
-    book_url: d.BookingNativeUrl,
-  }));
-
-export async function showings(date, keep) {
-  return (await feed()).flatMap((film) => rows(film, (film.Dates ?? []).filter((d) => d.Date.startsWith(date) && keep(cinemaOf(d)))));
+export async function upcoming(keep) {
+  return (await feed()).flatMap((film) =>
+    (film.Dates ?? [])
+      .filter((d) => keep(cinemaOf(d)))
+      .map((d) => ({
+        chain: name,
+        cinema: cinemaOf(d).name,
+        city: cinemaOf(d).city,
+        movie: film.Name,
+        minutes: Number(film.LengthInMinutes) || undefined,
+        time: d.Date.slice(0, 16),
+        day: businessDay(d.Date),
+        tags: [d.ThreeD ? "3d" : "2d", d.Dubbed && "dubbed", d.IsVip && "vip"].filter(Boolean),
+        language: d.SiteGroup?.trim() || undefined,
+        book_url: d.BookingNativeUrl,
+      })),
+  );
 }
 
-export async function upcoming(isMovie, keep) {
-  return (await feed()).filter((film) => isMovie(film.Name)).flatMap((film) => rows(film, (film.Dates ?? []).filter((d) => keep(cinemaOf(d)))));
-}
+export const showings = async (date, keep) => (await upcoming(keep)).filter((s) => s.day === date);

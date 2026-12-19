@@ -1,0 +1,173 @@
+[
+ {
+  "Name": "הנוקמים: עלייתו של ד\"ר דום",
+  "Day": "שבת 19.12",
+  "Pic": null,
+  "Genres": "גיבורי על, הרפתקאות, פעולה",
+  "LengthInMinutes": "150",
+  "MovieId": 4742,
+  "ShortSynopsis": null,
+  "Synopsis": null,
+  "Trailer": null,
+  "Actors": null,
+  "ReleaseCountries": null,
+  "ReleaseYear": null,
+  "DateStarted": null,
+  "Dates": [
+   {
+    "Date": "2026-12-19T20:30:00",
+    "Day": "שבת 19.12",
+    "Hour": "20:30",
+    "EventId": "3648",
+    "TheaterId": 1296,
+    "HebrewSubs": null,
+    "Dubbed": false,
+    "ThreeD": false,
+    "SiteGroup": " כתוביות בעברית",
+    "MovieId": 4742,
+    "TheaterName": "בת ים",
+    "IsPurpleBadge": false,
+    "IsVip": true,
+    "BookingNativeUrl": "https://ecom.biggerpicture.ai/site/1296?code=1296-3648&saleChannelCode=web&languageid=he_IL"
+   },
+   {
+    "Date": "2026-12-20T00:00:00",
+    "Day": "שבת 19.12",
+    "Hour": "00:00",
+    "EventId": "159381",
+    "TheaterId": 1292,
+    "HebrewSubs": null,
+    "Dubbed": false,
+    "ThreeD": false,
+    "SiteGroup": " כתוביות בעברית",
+    "MovieId": 4742,
+    "TheaterName": "נתניה",
+    "IsPurpleBadge": false,
+    "IsVip": false,
+    "BookingNativeUrl": "https://ecom.biggerpicture.ai/site/1292?code=1292-159381&saleChannelCode=web&languageid=he_IL"
+   },
+   {
+    "Date": "2026-12-19T20:15:00",
+    "Day": "שבת 19.12",
+    "Hour": "20:15",
+    "EventId": "113945",
+    "TheaterId": 1291,
+    "HebrewSubs": null,
+    "Dubbed": false,
+    "ThreeD": false,
+    "SiteGroup": " כתוביות בעברית",
+    "MovieId": 4742,
+    "TheaterName": "חיפה",
+    "IsPurpleBadge": false,
+    "IsVip": false,
+    "BookingNativeUrl": "https://ecom.biggerpicture.ai/site/1291?code=1291-113945&saleChannelCode=web&languageid=he_IL"
+   }
+  ],
+  "MovieRating": {
+   "ID": 1,
+   "Name": "מותר לכל",
+   "RatingId": 1,
+   "RussianName": "Нет возрастных ограничений",
+   "ExportCode": null
+  },
+  "SortEventSidebar": 1
+ },
+ {
+  "Name": "חולית חלק שלישי",
+  "Day": "שבת 19.12",
+  "Pic": null,
+  "Genres": "קולנוע אפי, הרפתקאות, פעולה, מדע בדיוני",
+  "LengthInMinutes": "150",
+  "MovieId": 4855,
+  "ShortSynopsis": null,
+  "Synopsis": null,
+  "Trailer": null,
+  "Actors": null,
+  "ReleaseCountries": null,
+  "ReleaseYear": null,
+  "DateStarted": null,
+  "Dates": [
+   {
+    "Date": "2026-12-19T21:40:00",
+    "Day": "שבת 19.12",
+    "Hour": "21:40",
+    "EventId": "24562",
+    "TheaterId": 1293,
+    "HebrewSubs": null,
+    "Dubbed": false,
+    "ThreeD": false,
+    "SiteGroup": " כתוביות בעברית",
+    "MovieId": 4855,
+    "TheaterName": "הצוק ת\"א",
+    "IsPurpleBadge": false,
+    "IsVip": true,
+    "BookingNativeUrl": "https://ecom.biggerpicture.ai/site/1293?code=1293-24562&saleChannelCode=web&languageid=he_IL"
+   },
+   {
+    "Date": "2026-12-19T21:40:00",
+    "Day": "שבת 19.12",
+    "Hour": "21:40",
+    "EventId": "41575",
+    "TheaterId": 1294,
+    "HebrewSubs": null,
+    "Dubbed": false,
+    "ThreeD": false,
+    "SiteGroup": " כתוביות בעברית",
+    "MovieId": 4855,
+    "TheaterName": "עפולה ",
+    "IsPurpleBadge": false,
+    "IsVip": false,
+    "BookingNativeUrl": "https://ecom.biggerpicture.ai/site/1294?code=1294-41575&saleChannelCode=web&languageid=he_IL"
+   }
+  ],
+  "MovieRating": {
+   "ID": 1,
+   "Name": "מותר לכל",
+   "RatingId": 1,
+   "RussianName": "Нет возрастных ограничений",
+   "ExportCode": null
+  },
+  "SortEventSidebar": 2
+ },
+ {
+  "Name": "הקס: עולם מכושף (מדובב)",
+  "Day": "יום רביעי 23.12",
+  "Pic": null,
+  "Genres": "ילדים, הרפתקאות, אנימציה, לכל המשפחה",
+  "LengthInMinutes": "103",
+  "MovieId": 4995,
+  "ShortSynopsis": null,
+  "Synopsis": null,
+  "Trailer": null,
+  "Actors": null,
+  "ReleaseCountries": null,
+  "ReleaseYear": null,
+  "DateStarted": null,
+  "Dates": [
+   {
+    "Date": "2026-12-20T15:40:00",
+    "Day": "יום ראשון 20.12",
+    "Hour": "15:40",
+    "EventId": "26501",
+    "TheaterId": 1293,
+    "HebrewSubs": null,
+    "Dubbed": true,
+    "ThreeD": false,
+    "SiteGroup": "מדובב לעברית, כתוביות בעברית",
+    "MovieId": 4995,
+    "TheaterName": "הצוק ת\"א",
+    "IsPurpleBadge": false,
+    "IsVip": true,
+    "BookingNativeUrl": "https://ecom.biggerpicture.ai/site/1293?code=1293-26501&saleChannelCode=web&languageid=he_IL"
+   }
+  ],
+  "MovieRating": {
+   "ID": 1,
+   "Name": "מותר לכל",
+   "RatingId": 1,
+   "RussianName": "Нет возрастных ограничений",
+   "ExportCode": null
+  },
+  "SortEventSidebar": 3
+ }
+]

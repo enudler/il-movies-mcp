@@ -16,11 +16,12 @@ Not affiliated with any of the chains.
 ## Tools
 
 - `find_showtimes`: showings for one day, earliest first. All arguments are optional.
-  - `movie`: words from the title. Titles are in Hebrew; an English title also finds Yes Planet and Rav Hen films.
+  - `movie`: words from the title. Titles are in Hebrew. An English title works for films Yes Planet or Rav Hen also show in the same search: they carry the English name, and the same Hebrew title is then found in the other chains.
   - `where`: words from the cinema or city name, e.g. `ראשון לציון`, `פלאנט אילון`.
   - `date`: `YYYY-MM-DD` in Israel time, today by default.
   - `after`: `HH:MM`, earliest start time. For today the default is now.
   - `chain`: `yes_planet`, `rav_hen`, `cinema_city` or `movieland`.
+  - `tag`: only showings with this tag, e.g. `imax`, `dubbed`, `vip`, `3d`.
 - `movie_dates`: every upcoming date a movie can be booked for, by cinema, and what opened lately. Arguments: `movie` (required), `where`, `chain`, `opened_within_hours` (24 by default).
   - `dates`: each date with its cinemas and start times.
   - `opened`: showings on a date and cinema the server first saw in the last `opened_within_hours`, each with its `book_url`. Asking again inside that window gives the same answer.
@@ -32,7 +33,7 @@ The server notices a new date only when `movie_dates` is called. The first call 
 
 So run it on a schedule with the same `movie` and `where`, for example once a day from a scheduled agent task: "call movie_dates for הנוקמים in חיפה and tell me if opened is not empty". Keep `opened_within_hours` a bit longer than the gap between runs. When a chain opens sales for a new date, the next run lists it under `opened` with the link to pick seats and pay.
 
-Yes Planet and Rav Hen list a show after midnight under the evening before.
+Cinema City's regular weekly schedule is covered; its one-off advance sales may not be on seret.co.il.
 
 A showing looks like this:
 
@@ -50,6 +51,8 @@ A showing looks like this:
   "book_url": "https://www.rav-hen.co.il/rh/booking-router/launch/..."
 }
 ```
+
+A show that starts before 05:00 is listed under the evening before, in every chain. Feed answers are kept in memory for 5 minutes (15 for seret.co.il pages), so a new showing can take that long to appear.
 
 At most 120 showings come back; a `note` says how many were left out. When a title search finds nothing, `playing` lists the titles showing that day. A chain that did not answer is listed under `skipped`, and the others still answer.
 
@@ -87,7 +90,8 @@ The only thing stored is `seen.json` in `DATA_DIR` (`./data` by default, `/data`
 ## Test
 
 ```sh
-npm test
+npm test            # offline: logic, the HTTP handler, and the sources against answers captured from the real sites
+npm run test:live   # asks the real sites, to notice when a chain changes its feed
 ```
 
 ## License

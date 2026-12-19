@@ -1,0 +1,226 @@
+{
+ "body": {
+  "films": [
+   {
+    "id": "7879s2r",
+    "name": "הנוקמים: עלייתו של ד\"ר דום",
+    "length": 149,
+    "link": "https://www.planetcinema.co.il/films/avengers-doomsday/7879s2r",
+    "weight": 0,
+    "releaseYear": "2026",
+    "releaseDate": "2026-12-17T00:00:00",
+    "languages": {
+     "original": [
+      "en"
+     ],
+     "dubbed": [],
+     "voiceover": [],
+     "subtitles": [
+      "he"
+     ]
+    },
+    "attributeIds": [
+     "2d",
+     "4dx",
+     "action",
+     "adventure",
+     "all",
+     "first-subbed-lang-he",
+     "infinity-vision",
+     "screenx",
+     "special-event",
+     "subbed",
+     "vip"
+    ]
+   }
+  ],
+  "events": [
+   {
+    "id": "333919",
+    "filmId": "7879s2r",
+    "cinemaId": "1070",
+    "businessDay": "2026-12-19",
+    "eventDateTime": "2026-12-20T00:00:00",
+    "attributeIds": [
+     "2d",
+     "4dx",
+     "action",
+     "adventure",
+     "all",
+     "first-subbed-lang-he",
+     "infinity-vision",
+     "subbed"
+    ],
+    "languages": {
+     "original": [
+      "en"
+     ],
+     "dubbed": [],
+     "voiceover": [],
+     "subtitles": [
+      "he"
+     ]
+    },
+    "bookingLink": "https://tickets5.planetcinema.co.il/api/order/333919?lang=he",
+    "compositeBookingLink": {
+     "type": "PG",
+     "bookingUrl": {
+      "url": "https://tickets5.planetcinema.co.il/api/order/333919",
+      "params": {
+       "lang": "he-IL"
+      }
+     },
+     "obsoleteBookingUrl": "https://tickets5.planetcinema.co.il/api/order/333919?lang=he",
+     "blockOnlineSales": false,
+     "blockOnlineSalesUntil": "2018-10-28",
+     "serviceUrl": "https://www.planetcinema.co.il/booking"
+    },
+    "bookingRouterLaunchLink": "https://www.planetcinema.co.il/il/booking-router/launch/1070/333919?lang=he",
+    "presentationCode": "333919",
+    "soldOut": false,
+    "availabilityRatio": 0.75,
+    "auditorium": "אולם 16",
+    "auditoriumTinyName": "16"
+   },
+   {
+    "id": "333915",
+    "filmId": "7879s2r",
+    "cinemaId": "1070",
+    "businessDay": "2026-12-19",
+    "eventDateTime": "2026-12-19T21:00:00",
+    "attributeIds": [
+     "2d",
+     "action",
+     "adventure",
+     "all",
+     "first-subbed-lang-he",
+     "infinity-vision",
+     "screenx",
+     "subbed"
+    ],
+    "languages": {
+     "original": [
+      "en"
+     ],
+     "dubbed": [],
+     "voiceover": [],
+     "subtitles": [
+      "he"
+     ]
+    },
+    "bookingLink": "https://tickets5.planetcinema.co.il/api/order/333915?lang=he",
+    "compositeBookingLink": {
+     "type": "PG",
+     "bookingUrl": {
+      "url": "https://tickets5.planetcinema.co.il/api/order/333915",
+      "params": {
+       "lang": "he-IL"
+      }
+     },
+     "obsoleteBookingUrl": "https://tickets5.planetcinema.co.il/api/order/333915?lang=he",
+     "blockOnlineSales": false,
+     "blockOnlineSalesUntil": "2018-10-28",
+     "serviceUrl": "https://www.planetcinema.co.il/booking"
+    },
+    "bookingRouterLaunchLink": "https://www.planetcinema.co.il/il/booking-router/launch/1070/333915?lang=he",
+    "presentationCode": "333915",
+    "soldOut": false,
+    "availabilityRatio": 0.3636,
+    "auditorium": "ScreenX 3",
+    "auditoriumTinyName": "3"
+   },
+   {
+    "id": "338366",
+    "filmId": "7879s2r",
+    "cinemaId": "1070",
+    "businessDay": "2026-12-19",
+    "eventDateTime": "2026-12-19T21:00:00",
+    "attributeIds": [
+     "2d",
+     "action",
+     "adventure",
+     "all",
+     "first-subbed-lang-he",
+     "special-event",
+     "subbed",
+     "vip"
+    ],
+    "languages": {
+     "original": [
+      "en"
+     ],
+     "dubbed": [],
+     "voiceover": [],
+     "subtitles": [
+      "he"
+     ]
+    },
+    "bookingLink": "https://tickets5.planetcinema.co.il/api/order/338366?lang=he",
+    "compositeBookingLink": {
+     "type": "PG",
+     "bookingUrl": {
+      "url": "https://tickets5.planetcinema.co.il/api/order/338366",
+      "params": {
+       "lang": "he-IL"
+      }
+     },
+     "obsoleteBookingUrl": "https://tickets5.planetcinema.co.il/api/order/338366?lang=he",
+     "blockOnlineSales": false,
+     "blockOnlineSalesUntil": "2018-10-28",
+     "serviceUrl": "https://www.planetcinema.co.il/booking"
+    },
+    "bookingRouterLaunchLink": "https://www.planetcinema.co.il/il/booking-router/launch/1070/338366?lang=he",
+    "presentationCode": "338366",
+    "soldOut": false,
+    "availabilityRatio": 0.0323,
+    "auditorium": "VIP 22",
+    "auditoriumTinyName": "22"
+   },
+   {
+    "id": "381914",
+    "filmId": "7879s2r",
+    "cinemaId": "1070",
+    "businessDay": "2026-12-19",
+    "eventDateTime": "2026-12-19T21:00:00",
+    "attributeIds": [
+     "2d",
+     "action",
+     "adventure",
+     "all",
+     "first-subbed-lang-he",
+     "subbed"
+    ],
+    "languages": {
+     "original": [
+      "en"
+     ],
+     "dubbed": [],
+     "voiceover": [],
+     "subtitles": [
+      "he"
+     ]
+    },
+    "bookingLink": "https://tickets5.planetcinema.co.il/api/order/381914?lang=he",
+    "compositeBookingLink": {
+     "type": "PG",
+     "bookingUrl": {
+      "url": "https://tickets5.planetcinema.co.il/api/order/381914",
+      "params": {
+       "lang": "he-IL"
+      }
+     },
+     "obsoleteBookingUrl": "https://tickets5.planetcinema.co.il/api/order/381914?lang=he",
+     "blockOnlineSales": false,
+     "blockOnlineSalesUntil": "2018-10-28",
+     "serviceUrl": "https://www.planetcinema.co.il/booking"
+    },
+    "bookingRouterLaunchLink": "https://www.planetcinema.co.il/il/booking-router/launch/1070/381914?lang=he",
+    "presentationCode": "381914",
+    "soldOut": false,
+    "availabilityRatio": 0.5407,
+    "auditorium": "אולם 7",
+    "auditoriumTinyName": "7"
+   }
+  ]
+ }
+}
