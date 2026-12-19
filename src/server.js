@@ -11,7 +11,7 @@ import * as movieland from "./sources/movieland.js";
 export const SOURCES = [yesPlanet, ravHen, movieland];
 const CHAIN = z.enum(SOURCES.map((s) => s.name)).optional().describe("Only this chain");
 
-const SEEN_FILE = path.join(process.env.DATA_DIR ?? "data", "seen.json");
+const SEEN_FILE = path.join(process.env.DATA_DIR ?? path.join(import.meta.dirname, "..", "data"), "seen.json");
 // ponytail: one JSON file, read and rewritten per call; calls are rare (a daily check), so no lock.
 export const seenStore = {
   load: async () => JSON.parse(await fs.readFile(SEEN_FILE, "utf8").catch((e) => (e.code === "ENOENT" ? "{}" : Promise.reject(e)))),
@@ -49,7 +49,7 @@ export function createServer() {
       "When a movie search finds nothing, playing lists the titles showing that day. " +
       "To order: give the user book_url, the chain's own page for that showing, where they pick seats and pay; this server holds no seats and takes no payment. " +
       "tags: 2d, 3d, imax, 4dx, vip, screenx, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
-      "Chains that failed are listed under skipped.",
+      "Yes Planet and Rav Hen list a show after midnight under the evening before. Chains that failed are listed under skipped.",
     {
       movie: z.string().optional().describe("Words from the title"),
       where: z.string().optional().describe("Words from the cinema or city name, in Hebrew, e.g. 'ראשון לציון', 'פלאנט אילון', 'חיפה'"),
@@ -62,15 +62,16 @@ export function createServer() {
 
   server.tool(
     "movie_dates",
-    "Every upcoming date a movie can be booked for, by cinema, and what opened since the last check. " +
-      "dates lists each date with its cinemas and start times. opened lists the showings on a date and cinema that were not there the last time this tool was called " +
-      "with the same movie, where and chain, each with book_url for picking seats and paying; first_check: true means this call only set the baseline. " +
-      "To learn when sales for a new date open (a premiere, a new week's schedule), call it on a schedule with the same arguments and tell the user when opened is not empty. " +
+    "Every upcoming date a movie can be booked for, by cinema, and what opened lately. " +
+      "dates lists each date with its cinemas and start times. opened lists the showings on a date and cinema the server first saw in the last opened_within_hours, each with book_url for picking seats and paying. " +
+      "The server only notices a new date when this tool is called: the first call for a movie and where records what is already on sale and reports none of it; later calls with the same movie and where report what appeared since. " +
+      "To learn when sales for a new date open (a premiere, next week's schedule), call it on a schedule, e.g. daily, and tell the user when opened is not empty. " +
       "An empty dates list means the chains do not sell the movie yet; keep checking.",
     {
       movie: z.string().min(2).describe("Words from the title, in Hebrew; an English title also finds Yes Planet and Rav Hen films"),
       where: z.string().optional().describe("Words from the cinema or city name, in Hebrew"),
       chain: CHAIN,
+      opened_within_hours: z.number().positive().max(24 * 30).optional().describe("How far back opened looks; 24 by default. Set it to a bit more than the gap between scheduled checks"),
     },
     wrap((args) => movieDates(args, SOURCES, seenStore)),
   );

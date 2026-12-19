@@ -21,14 +21,18 @@ Not affiliated with any of the chains.
   - `date`: `YYYY-MM-DD` in Israel time, today by default.
   - `after`: `HH:MM`, earliest start time. For today the default is now.
   - `chain`: `yes_planet`, `rav_hen` or `movieland`.
-- `movie_dates`: every upcoming date a movie can be booked for, by cinema, and what opened since the last check. Arguments: `movie` (required), `where`, `chain`.
+- `movie_dates`: every upcoming date a movie can be booked for, by cinema, and what opened lately. Arguments: `movie` (required), `where`, `chain`, `opened_within_hours` (24 by default).
   - `dates`: each date with its cinemas and start times.
-  - `opened`: showings on a date and cinema that were not there the last time the tool was called with the same arguments, each with its `book_url`. The first call only sets the baseline (`first_check: true`).
+  - `opened`: showings on a date and cinema the server first saw in the last `opened_within_hours`, each with its `book_url`. Asking again inside that window gives the same answer.
 - `list_cinemas`: each chain's cinemas with their city.
 
 ### Knowing when a new date opens
 
-Run `movie_dates` on a schedule with the same arguments, for example once a day from a scheduled agent task: "call movie_dates for הנוקמים in חיפה and tell me if opened is not empty". When the chain opens sales for a new date, the next run lists it under `opened` with the link to pick seats and pay.
+The server notices a new date only when `movie_dates` is called. The first call for a movie and place records what is already on sale and reports none of it. Later calls report what appeared since.
+
+So run it on a schedule with the same `movie` and `where`, for example once a day from a scheduled agent task: "call movie_dates for הנוקמים in חיפה and tell me if opened is not empty". Keep `opened_within_hours` a bit longer than the gap between runs. When a chain opens sales for a new date, the next run lists it under `opened` with the link to pick seats and pay.
+
+Yes Planet and Rav Hen list a show after midnight under the evening before.
 
 A showing looks like this:
 

@@ -38,22 +38,25 @@ test("no title match lists what is playing", async () => {
   assert.deepEqual([out.showings, out.playing], [[], ["א"]]);
 });
 
-test("movie_dates: the first check is a baseline, later checks report only new date and cinema pairs", async () => {
+test("movie_dates: what is on sale at the first check is baseline; later dates are reported for the window, however often asked", async () => {
   let saved = {};
   const store = { load: async () => structuredClone(saved), save: async (all) => (saved = all) };
-  let rows = [show("א", "2026-12-20T20:00"), show("א", "2026-12-20T22:00"), show("א", "2026-12-19T20:00"), show("ב", "2026-12-22T20:00")];
-  const src = { name: "a", label: "a", upcoming: async (isMovie) => rows.filter((r) => isMovie(r.movie)) };
-  const first = await movieDates({ movie: "א" }, [src], store, NOW);
-  assert.deepEqual([first.first_check, first.opened, first.dates.map((d) => d.date)], [true, [], ["2026-12-20"]]);
+  const lateShow = show("א", "2026-12-22T00:30", "פלאנט אילון", { day: "2026-12-21" });
+  let rows = [show("א", "2026-12-20T20:00"), show("א", "2026-12-20T22:00"), show("א", "2026-12-19T20:00"), lateShow, show("ב", "2026-12-22T20:00")];
+  const src = (name) => ({ name, label: name, upcoming: async (isMovie) => rows.filter((r) => isMovie(r.movie)).map((r) => ({ ...r, chain: name })) });
+  const down = { ...src("b"), upcoming: async () => { throw new Error("down"); } };
+  const opened = (out) => out.opened.map((s) => [s.chain, s.time, s.cinema]);
+
+  const first = await movieDates({ movie: "א" }, [src("a"), down], store, NOW);
+  assert.deepEqual([first.opened, first.dates.map((d) => d.date), first.skipped], [[], ["2026-12-20", "2026-12-21"], [{ chain: "b", reason: "down" }]]);
   assert.deepEqual(first.dates[0].cinemas[0].times, ["20:00", "22:00"]);
 
-  rows = [...rows, show("א", "2026-12-20T23:30"), show("א", "2026-12-24T20:00"), show("א", "2026-12-20T21:00", "פלאנט חיפה")];
-  const second = await movieDates({ movie: "א" }, [src], store, NOW);
-  assert.equal(second.first_check, false);
-  assert.deepEqual(second.opened.map((s) => [s.time, s.cinema]), [["2026-12-20T21:00", "פלאנט חיפה"], ["2026-12-24T20:00", "פלאנט אילון"]]);
-  assert.deepEqual((await movieDates({ movie: "א" }, [src], store, NOW)).opened, []);
-
-  const down = { ...src, upcoming: async () => { throw new Error("down"); } };
-  assert.deepEqual((await movieDates({ movie: "א" }, [down], store, NOW)).skipped, [{ chain: "a", reason: "down" }]);
-  assert.deepEqual((await movieDates({ movie: "א" }, [src], store, NOW)).opened, []);
+  // 12-22 opens, and the late show of 12-21 must not have marked it as seen. Chain b answers for the first time: baseline only.
+  rows = [...rows, show("א", "2026-12-20T23:30"), show("א", "2026-12-22T20:00"), show("א", "2026-12-20T21:00", "פלאנט חיפה")];
+  const DAY2 = "2026-12-21T09:00";
+  const expected = [["a", "2026-12-22T20:00", "פלאנט אילון"]];
+  assert.deepEqual(opened(await movieDates({ movie: "א" }, [src("a"), src("b")], store, DAY2)), expected);
+  assert.deepEqual(opened(await movieDates({ movie: "א" }, [src("a"), src("b")], store, "2026-12-21T20:00")), expected);
+  assert.deepEqual(opened(await movieDates({ movie: "א" }, [src("a"), src("b")], store, "2026-12-22T10:00")), []);
+  assert.deepEqual(opened(await movieDates({ movie: "א", opened_within_hours: 48 }, [src("a")], store, "2026-12-22T10:00")), expected);
 });

@@ -16,36 +16,48 @@ export function matcher(query) {
 }
 
 const failures = (results, used) => results.flatMap((r, i) => (r.status === "rejected" ? [{ chain: used[i].name, reason: String(r.reason?.message ?? r.reason) }] : []));
-const tidy = ({ aka, sold_out, ...rest }) => ({ ...rest, ...(sold_out && { sold_out }) });
+const tidy = ({ aka, day, sold_out, ...rest }) => ({ ...rest, ...(sold_out && { sold_out }) });
+const dayOf = (s) => s.day ?? s.time.slice(0, 10);
+const HOUR_MS = 3_600_000;
+const BASELINE = 0;
 
 /**
- * Every date the movie can be booked for. `opened` is what appeared since the last call with the same movie, where and chain;
- * `store` keeps what each such call saw, as { [key]: ["date|cinema", ...] }.
+ * Every date the movie can be booked for, and the date and cinema pairs first seen in the last `opened_within_hours`.
+ * `store` keeps when each pair was first seen: { [search]: { [chain]: { "date|cinema": ms } } }. What a chain already sold on
+ * the first check of a search is its baseline and is never reported; a chain that failed then gets its baseline when it first answers.
  */
-export async function movieDates({ movie, where, chain }, sources, store, now = israelNow()) {
+export async function movieDates({ movie, where, chain, opened_within_hours = 24 }, sources, store, now = israelNow()) {
   const used = sources.filter((s) => !chain || s.name === chain);
   const inPlace = where ? matcher(where) : () => true;
   const results = await Promise.allSettled(used.map((s) => s.upcoming(matcher(movie), (c) => inPlace(s.label, c.name, c.city))));
-  const rows = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= now).sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema));
-  const idOf = (s) => `${s.time.slice(0, 10)}|${s.cinema}`;
+  const idOf = (s) => `${dayOf(s)}|${s.cinema}`;
+  // Israel wall time read as UTC: only differences are used.
+  const nowMs = Date.parse(`${now}Z`);
+  const today = now.slice(0, 10);
 
-  const key = [movie, where, chain].map(fold).join("|");
   const all = await store.load();
-  const seen = all[key] && new Set(all[key]);
-  const opened = seen ? rows.filter((s) => !seen.has(idOf(s))) : [];
-  // Dates of a chain that failed this time stay remembered, so they are not reported as new when it answers again.
-  all[key] = [...new Set([...(all[key] ?? []), ...rows.map(idOf)])].filter((id) => id >= now.slice(0, 10));
+  const search = (all[[movie, where].map(fold).join("|")] ??= {});
+  const rows = results.flatMap((r, i) => {
+    if (r.status === "rejected") return [];
+    const live = r.value.filter((s) => s.time >= now);
+    const known = search[used[i].name];
+    const seen = Object.fromEntries(Object.entries(known ?? {}).filter(([id]) => id >= today));
+    for (const s of live) seen[idOf(s)] ??= known ? nowMs : BASELINE;
+    search[used[i].name] = seen;
+    return live.map((s) => ({ ...s, first_seen: seen[idOf(s)] }));
+  });
   await store.save(all);
+  rows.sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema));
+  const opened = rows.filter((s) => s.first_seen > nowMs - opened_within_hours * HOUR_MS);
 
   const dates = new Map();
   for (const s of rows) {
-    const cinemas = dates.get(s.time.slice(0, 10)) ?? dates.set(s.time.slice(0, 10), new Map()).get(s.time.slice(0, 10));
+    const cinemas = dates.get(dayOf(s)) ?? dates.set(dayOf(s), new Map()).get(dayOf(s));
     (cinemas.get(s.cinema) ?? cinemas.set(s.cinema, { chain: s.chain, cinema: s.cinema, movie: s.movie, times: [] }).get(s.cinema)).times.push(s.time.slice(11));
   }
   return {
     dates: [...dates].map(([date, cinemas]) => ({ date, cinemas: [...cinemas.values()] })),
-    first_check: !seen,
-    opened: opened.slice(0, MAX_ROWS).map(tidy),
+    opened: opened.slice(0, MAX_ROWS).map(({ first_seen, ...s }) => tidy(s)),
     ...(opened.length > MAX_ROWS && { note: `${opened.length - MAX_ROWS} more newly opened showings left out; narrow with where.` }),
     skipped: failures(results, used),
   };

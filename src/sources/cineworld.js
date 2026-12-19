@@ -30,6 +30,8 @@ function chain(name, label, base, tenant) {
         aka: slugWords(film?.link),
         minutes: film?.length,
         time: e.eventDateTime.slice(0, 16),
+        // A show after midnight belongs to the evening before.
+        day: e.businessDay,
         hall: e.auditorium,
         tags: e.attributeIds.filter((a) => FORMAT.test(a)),
         sold_out: e.soldOut,
