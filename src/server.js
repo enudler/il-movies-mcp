@@ -55,13 +55,13 @@ export function createServer(sources = SOURCES, store = seenStore) {
       "Cinema City showtimes come from seret.co.il's listing and reach about a week ahead; its book_url is the cinema's page, where the user picks the showing again. " +
       "tags: 2d, 3d, imax, 4dx, vip, screenx, lounge, cinemax, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
       "With near, only cinemas within within_km are searched and each showing has km, the straight-line distance; where needs an exact word from the name, near does not. " +
-      "A show that starts before 05:00 is listed under the evening before. Chains that failed are listed under skipped.",
+      "A show that starts before 05:00 is listed under the evening before, so an after before 05:00 means the night that follows date (date 2026-12-20 with after 00:30 starts at 00:30 on 2026-12-21). Chains that failed are listed under skipped.",
     {
       movie: WORDS.optional().describe("Words from the title"),
       where: WORDS.optional().describe("Words from the cinema or city name, in Hebrew, e.g. 'ראשון לציון', 'פלאנט אילון', 'חיפה'"),
       ...NEAR,
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional().describe("Day in Israel; today when omitted"),
-      after: z.string().regex(/^\d{2}:\d{2}$/, "HH:MM").optional().describe("Earliest start time; for today the default is now"),
+      after: z.string().regex(/^\d{2}:\d{2}$/, "HH:MM").optional().describe("Earliest start time, HH:MM. Before 05:00 means after midnight at the end of date. For today, never earlier than now"),
       chain: CHAIN,
       tag: z.string().max(20).optional().describe("Only showings with this tag, e.g. 'imax', 'dubbed', 'vip', '3d'"),
     },
