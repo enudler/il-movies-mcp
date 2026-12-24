@@ -139,3 +139,35 @@ test("near keeps cinemas within the distance, gives km, and drops a cinema with 
   assert.deepEqual(wide.showings.map((s) => s.km), [5, 82]);
   assert.ok(!("km" in (await findShowtimes({}, [source("a", rows)], NOW)).showings[0]));
 });
+
+// Unlike `one`, these ask `keep` about each cinema, as the real sources do.
+const listed = (name, rows) => ({ ...source(name, rows), upcoming: async (keep) => rows.filter((r) => keep({ name: r.cinema, city: r.city })) });
+const haifaShow = (movie, time, extra) => show(movie, time, "פלאנט חיפה", { city: "חיפה", ...extra });
+
+test("a place that matches no cinema says so, instead of looking like nothing is showing", async () => {
+  const src = listed("a", [haifaShow("א", "2026-12-20T20:00", { lat: 32.79, lng: 35.0 })]);
+  const found = await findShowtimes({ where: "Haifa", movie: "א" }, [src], NOW);
+  assert.match(found.note, /No cinema matches this place/);
+  assert.deepEqual([found.showings, found.skipped, "playing" in found], [[], [], false]);
+  const dated = await movieDates({ movie: "א", where: "Haifa" }, [src], memory(), NOW);
+  assert.match(dated.note, /No cinema matches this place/);
+  assert.deepEqual([dated.dates, dated.opened, dated.skipped], [[], [], []]);
+  assert.match((await findShowtimes({ near: "29.55,34.95" }, [src], NOW)).note, /No cinema matches this place/);
+});
+
+test("a known place with nothing to show, or no place at all, gets no note", async () => {
+  const src = listed("a", [haifaShow("א", "2026-12-20T14:00")]);
+  for (const args of [{ where: "חיפה" }, {}]) assert.ok(!("note" in (await findShowtimes(args, [src], NOW))));
+  for (const args of [{ movie: "ב", where: "חיפה" }, { movie: "ב" }]) assert.ok(!("note" in (await movieDates(args, [src], memory(), NOW))));
+});
+
+test("a failed chain may have the place, so there is no unknown-place note", async () => {
+  const down = async () => {
+    throw new Error("down");
+  };
+  const sources = [listed("a", [haifaShow("א", "2026-12-20T20:00")]), { name: "b", label: "b", showings: down, upcoming: down }];
+  for (const out of [await findShowtimes({ where: "Haifa" }, sources, NOW), await movieDates({ movie: "א", where: "Haifa" }, sources, memory(), NOW)]) {
+    assert.ok(!("note" in out));
+    assert.deepEqual(out.skipped, [{ chain: "b", reason: "down" }]);
+  }
+});

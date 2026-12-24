@@ -1,5 +1,7 @@
 const MAX_ROWS = 120;
 const MAX_TITLES = 60;
+const UNKNOWN_PLACE =
+  "No cinema matches this place, so this does not mean nothing is showing. Use the Hebrew name of the cinema or city, or near: list_cinemas shows the names and, with near, the closest cinemas first.";
 
 export const israelNow = (date = new Date()) => date.toLocaleString("sv-SE", { timeZone: "Asia/Jerusalem" }).slice(0, 16).replace(" ", "T");
 
@@ -46,6 +48,8 @@ export function place({ where, near, within_km = 20 }) {
   return { km, keep: (label, c) => inPlace(label, c.name, c.city) && (!near || km(c) <= within_km) };
 }
 
+// A chain that failed may be the one with the cinema, so only a full answer can say the place is unknown.
+const unknownPlace = (asked, matched, results) => Boolean(asked) && !matched && results.every((r) => r.status === "fulfilled");
 const failures = (results, used) => results.flatMap((r, i) => (r.status === "rejected" ? [{ chain: used[i].name, reason: String(r.reason?.message ?? r.reason) }] : []));
 const tidy = ({ aka, day, sold_out, ...rest }) => ({ ...rest, ...(sold_out && { sold_out }) });
 const HOUR_MS = 3_600_000;
@@ -74,7 +78,16 @@ const inTurn = (work) => (turn = turn.then(work, work));
 export async function movieDates({ movie, where, chain, opened_within_hours = 24 }, sources, store, now = israelNow()) {
   const used = sources.filter((s) => !chain || s.name === chain);
   const inPlace = where ? matcher(where) : () => true;
-  const results = await Promise.allSettled(used.map((s) => s.upcoming((c) => inPlace(s.label, c.name, c.city))));
+  let matched = false;
+  const results = await Promise.allSettled(
+    used.map((s) =>
+      s.upcoming((c) => {
+        const ok = inPlace(s.label, c.name, c.city);
+        matched ||= ok;
+        return ok;
+      }),
+    ),
+  );
   const wanted = new Set(byTitle(results.flatMap((r) => r.value ?? []), movie, await aliases(sources)));
   const idOf = (s) => `${s.day}|${s.cinema}`;
   // Israel wall time read as UTC: only differences are used.
@@ -112,6 +125,7 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
     dates: [...dates].map(([date, cinemas]) => ({ date, cinemas: [...cinemas.values()] })),
     opened: opened.slice(0, MAX_ROWS).map(({ first_seen, ...s }) => tidy(s)),
     ...(opened.length > MAX_ROWS && { note: `${opened.length - MAX_ROWS} more newly opened showings left out; narrow with where.` }),
+    ...(unknownPlace(where, matched, results) && { note: UNKNOWN_PLACE }),
     skipped: failures(results, used),
   };
 }
@@ -122,12 +136,15 @@ export async function findShowtimes({ movie, where, near, within_km, date, chain
   const used = sources.filter((s) => !chain || s.name === chain);
   const { keep, km } = place({ where, near, within_km });
   const kms = new Map();
-  const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => keep(s.label, c) && (kms.set(c.name, km(c)), true))));
+  let matched = false;
+  const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => keep(s.label, c) && ((matched = true), kms.set(c.name, km(c)), true))));
   const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from && (!tag || s.tags.includes(tag.toLowerCase())));
   const named = movie ? byTitle(upcoming, movie, await aliases(sources)) : upcoming;
   const showings = named
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
     .map((s) => ({ ...tidy(s), ...(near && { km: kms.get(s.cinema) }) }));
+  // No playing list here: an empty one would read as "nothing is playing".
+  if (unknownPlace(where || near, matched, results)) return { date: day, showings: [], note: UNKNOWN_PLACE, skipped: failures(results, used) };
   return {
     date: day,
     showings: showings.slice(0, MAX_ROWS),
