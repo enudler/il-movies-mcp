@@ -152,7 +152,10 @@ test("a place that matches no cinema says so, instead of looking like nothing is
   const dated = await movieDates({ movie: "א", where: "Haifa" }, [src], memory(), NOW);
   assert.match(dated.note, /No cinema matches this place/);
   assert.deepEqual([dated.dates, dated.opened, dated.skipped], [[], [], []]);
-  assert.match((await findShowtimes({ near: "29.55,34.95" }, [src], NOW)).note, /No cinema matches this place/);
+  assert.match((await findShowtimes({ near: "29.55,34.95" }, [src], NOW)).note, /No cinema matches this place.*within_km/);
+  assert.doesNotMatch(found.note, /within_km|leave chain out/);
+  assert.match((await findShowtimes({ where: "Haifa", chain: "a" }, [src], NOW)).note, /leave chain out/);
+  assert.match((await movieDates({ movie: "א", where: "Haifa", chain: "a" }, [src], memory(), NOW)).note, /leave chain out/);
 });
 
 test("a known place with nothing to show, or no place at all, gets no note", async () => {
@@ -223,4 +226,16 @@ test("a failed title source changes nothing for a Hebrew search, or an English o
     assert.deepEqual((await movieDates({ movie }, sources, store, NOW)).skipped, []);
     assert.deepEqual(Object.keys(store.read()), [`${movie}|`]);
   }
+});
+
+test("a query mixing Hebrew and English words saves nothing while titles fail", async () => {
+  let titles = failing;
+  const sources = [listed("a", [show("חולית", "2026-12-25T20:00")]), { ...listed("t", []), titles: () => titles() }];
+  const store = memory();
+  const check = () => movieDates({ movie: "dune חולית" }, sources, store, NOW);
+  assert.deepEqual((await check()).skipped, [TITLES_DOWN]);
+  assert.deepEqual(store.read(), {});
+  titles = async () => [{ movie: "חולית", aka: "dune" }];
+  const later = await check();
+  assert.deepEqual([later.dates.map((d) => d.date), later.opened], [["2026-12-25"], []]);
 });

@@ -76,7 +76,7 @@ export function createServer(sources = SOURCES, store = seenStore) {
       "The server only notices a new date when this tool is called: the first call for a movie and where records what is already on sale and reports none of it; later calls with the same movie and where report what appeared since. " +
       "To learn when sales for a new date open (a premiere, next week's schedule), call it on a schedule, e.g. daily, and tell the user when opened is not empty. " +
       "An empty dates list with no note and nothing under skipped means the chains do not sell the movie there yet; keep checking. " +
-      "A note means no cinema matched where: correct where, since waiting will not help. A chain under skipped could not be read, so the empty list proves nothing about it. " +
+      "A note saying no cinema matches the place means where matched nothing: correct where, since waiting will not help. A chain under skipped could not be read, so the empty list proves nothing about it. " +
       "Cinema City comes from seret.co.il's listing: its regular weekly schedule is there, one-off advance sales may not be.",
     {
       movie: WORDS.min(2).describe("Words from the title, in Hebrew; an English title works for any film Yes Planet or Rav Hen sell"),

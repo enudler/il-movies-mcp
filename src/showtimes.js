@@ -2,6 +2,8 @@ const MAX_ROWS = 120;
 const MAX_TITLES = 60;
 const UNKNOWN_PLACE =
   "No cinema matches this place, so this does not mean nothing is showing. Use the Hebrew name of the cinema or city, or near: list_cinemas shows the names and, with near, the closest cinemas first.";
+const unknownPlaceNote = ({ near, chain }) =>
+  [UNKNOWN_PLACE, near && "A larger within_km searches further from near.", chain && "Only the given chain was searched: leave chain out to search them all."].filter(Boolean).join(" ");
 
 export const israelNow = (date = new Date()) => date.toLocaleString("sv-SE", { timeZone: "Asia/Jerusalem" }).slice(0, 16).replace(" ", "T");
 
@@ -30,8 +32,8 @@ async function aliases(sources) {
   return { known: results.flatMap((r) => r.value ?? []), failed: failures(results, titled) };
 }
 
-// A search that found nothing proves nothing when English titles could not be read. They cannot change a Hebrew search.
-const isBlind = (movie, found, failed) => !found && failed.length > 0 && !/[א-ת]/.test(movie);
+// A search that found nothing proves nothing when English titles could not be read. They cannot change a search with Hebrew words only.
+const isBlind = (movie, found, failed) => !found && failed.length > 0 && (/[a-z]/i.test(movie) || !/[א-ת]/.test(movie));
 
 function withTitleFailures(skipped, failed) {
   const listed = new Set(skipped.map((s) => s.chain));
@@ -141,7 +143,7 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
     dates: [...dates].map(([date, cinemas]) => ({ date, cinemas: [...cinemas.values()] })),
     opened: opened.slice(0, MAX_ROWS).map(({ first_seen, ...s }) => tidy(s)),
     ...(opened.length > MAX_ROWS && { note: `${opened.length - MAX_ROWS} more newly opened showings left out; narrow with where.` }),
-    ...(unknownPlace(where, matched, results) && { note: UNKNOWN_PLACE }),
+    ...(unknownPlace(where, matched, results) && { note: unknownPlaceNote({ chain }) }),
     skipped: blind ? withTitleFailures(failures(results, used), failed) : failures(results, used),
   };
 }
@@ -162,7 +164,7 @@ export async function findShowtimes({ movie, where, near, within_km, date, chain
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
     .map((s) => ({ ...tidy(s), ...(near && { km: kms.get(s.cinema) }) }));
   // No playing list here: an empty one would read as "nothing is playing".
-  if (unknownPlace(where || near, matched, results)) return { date: day, showings: [], note: UNKNOWN_PLACE, skipped };
+  if (unknownPlace(where || near, matched, results)) return { date: day, showings: [], note: unknownPlaceNote({ near, chain }), skipped };
   return {
     date: day,
     showings: showings.slice(0, MAX_ROWS),
