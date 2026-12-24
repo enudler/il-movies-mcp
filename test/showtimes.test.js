@@ -239,3 +239,33 @@ test("a query mixing Hebrew and English words saves nothing while titles fail", 
   const later = await check();
   assert.deepEqual([later.dates.map((d) => d.date), later.opened], [["2026-12-25"], []]);
 });
+
+// The stub source ignores the date asked for, so each call gets the rows of one business day only.
+const starts = async (now, args, times) => {
+  const out = await findShowtimes(args, [source("a", times.map((t) => show("א", t)))], now);
+  return [out.date, out.showings.map((s) => s.time)];
+};
+
+test("today, after never brings back a show that started, and a small-hours after is the coming night", async () => {
+  const times = ["2026-12-20T14:00", "2026-12-20T21:00", "2026-12-21T00:45"];
+  const left = ["2026-12-20", ["2026-12-20T21:00", "2026-12-21T00:45"]];
+  assert.deepEqual(await starts(NOW, { after: "13:00" }, times), left);
+  assert.deepEqual(await starts(NOW, { date: "2026-12-20", after: "13:00" }, times), left);
+  assert.deepEqual(await starts(NOW, { after: "00:30" }, times), ["2026-12-20", ["2026-12-21T00:45"]]);
+});
+
+test("another date: an after before 05:00 is the night that follows it, across a year end", async () => {
+  const times = ["2026-12-25T14:00", "2026-12-25T21:00", "2026-12-26T00:15", "2026-12-26T00:45"];
+  assert.deepEqual((await starts(NOW, { date: "2026-12-25", after: "00:30" }, times))[1], ["2026-12-26T00:45"]);
+  const limit = ["2026-12-25T21:00", "2026-12-26T04:59"];
+  assert.deepEqual((await starts(NOW, { date: "2026-12-25", after: "04:59" }, limit))[1], ["2026-12-26T04:59"]);
+  assert.deepEqual((await starts(NOW, { date: "2026-12-25", after: "05:00" }, limit))[1], limit);
+  assert.deepEqual((await starts(NOW, { date: "2026-12-31", after: "00:30" }, ["2026-12-31T21:00", "2027-01-01T00:45"]))[1], ["2027-01-01T00:45"]);
+});
+
+test("after midnight and at the change of day, after still starts no earlier than now", async () => {
+  const night = ["2026-12-20T22:00", "2026-12-21T00:30", "2026-12-21T01:30"];
+  for (const after of ["23:00", "00:30"]) assert.deepEqual(await starts("2026-12-21T00:45", { after }, night), ["2026-12-20", ["2026-12-21T01:30"]]);
+  assert.deepEqual(await starts("2026-12-21T04:59", { after: "04:00" }, ["2026-12-21T04:30", "2026-12-21T04:59"]), ["2026-12-20", ["2026-12-21T04:59"]]);
+  assert.deepEqual(await starts("2026-12-21T05:00", { after: "00:30" }, ["2026-12-21T14:00", "2026-12-22T00:45"]), ["2026-12-21", ["2026-12-22T00:45"]]);
+});
