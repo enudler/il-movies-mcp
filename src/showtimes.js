@@ -24,7 +24,19 @@ export function matcher(query) {
 }
 
 /** English names for Hebrew titles, from every source that has them, whatever chain or place the question is about. */
-const aliases = async (sources) => (await Promise.allSettled(sources.map((s) => s.titles?.() ?? []))).flatMap((r) => r.value ?? []);
+async function aliases(sources) {
+  const titled = sources.filter((s) => s.titles);
+  const results = await Promise.allSettled(titled.map((s) => s.titles()));
+  return { known: results.flatMap((r) => r.value ?? []), failed: failures(results, titled) };
+}
+
+// A search that found nothing proves nothing when English titles could not be read. They cannot change a Hebrew search.
+const isBlind = (movie, found, failed) => !found && failed.length > 0 && !/[א-ת]/.test(movie);
+
+function withTitleFailures(skipped, failed) {
+  const listed = new Set(skipped.map((s) => s.chain));
+  return [...skipped, ...failed.filter((f) => !listed.has(f.chain)).map((f) => ({ ...f, reason: `English titles: ${f.reason}` }))];
+}
 
 /** Rows the query names, by their own title or by an alias of that same Hebrew title. */
 export function byTitle(rows, movie, known = []) {
@@ -74,6 +86,7 @@ const inTurn = (work) => (turn = turn.then(work, work));
  * Every date the movie can be booked for, and the date and cinema pairs first seen in the last `opened_within_hours`.
  * `store` keeps when each pair was first seen: { [search]: { [chain]: { "date|cinema": ms } } }. What a chain already sold on
  * the first check of a search is its baseline and is never reported; a chain that failed then gets its baseline when it first answers.
+ * Nothing is noted when the search found nothing while a source of English titles failed.
  */
 export async function movieDates({ movie, where, chain, opened_within_hours = 24 }, sources, store, now = israelNow()) {
   const used = sources.filter((s) => !chain || s.name === chain);
@@ -88,12 +101,14 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
       }),
     ),
   );
-  const wanted = new Set(byTitle(results.flatMap((r) => r.value ?? []), movie, await aliases(sources)));
+  const { known, failed } = await aliases(sources);
+  const wanted = new Set(byTitle(results.flatMap((r) => r.value ?? []), movie, known));
+  const blind = isBlind(movie, wanted.size, failed);
   const idOf = (s) => `${s.day}|${s.cinema}`;
   // Israel wall time read as UTC: only differences are used.
   const nowMs = Date.parse(`${now}Z`);
 
-  const rows = await inTurn(async () => {
+  const check = async () => {
     const all = await store.load();
     const key = [movie, where].map(fold).join("|");
     // Taken out and put back last: the file keeps searches in the order they were last asked.
@@ -112,7 +127,8 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
     // By evening, not calendar day: a show at 01:30 keeps its note until it has started.
     await store.save(prune(all, businessDay(now)));
     return found;
-  });
+  };
+  const rows = blind ? [] : await inTurn(check);
   rows.sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema));
   const opened = rows.filter((s) => s.first_seen > nowMs - opened_within_hours * HOUR_MS);
 
@@ -126,7 +142,7 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
     opened: opened.slice(0, MAX_ROWS).map(({ first_seen, ...s }) => tidy(s)),
     ...(opened.length > MAX_ROWS && { note: `${opened.length - MAX_ROWS} more newly opened showings left out; narrow with where.` }),
     ...(unknownPlace(where, matched, results) && { note: UNKNOWN_PLACE }),
-    skipped: failures(results, used),
+    skipped: blind ? withTitleFailures(failures(results, used), failed) : failures(results, used),
   };
 }
 
@@ -139,17 +155,19 @@ export async function findShowtimes({ movie, where, near, within_km, date, chain
   let matched = false;
   const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => keep(s.label, c) && ((matched = true), kms.set(c.name, km(c)), true))));
   const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from && (!tag || s.tags.includes(tag.toLowerCase())));
-  const named = movie ? byTitle(upcoming, movie, await aliases(sources)) : upcoming;
+  const { known, failed } = movie ? await aliases(sources) : { known: [], failed: [] };
+  const named = movie ? byTitle(upcoming, movie, known) : upcoming;
+  const skipped = isBlind(movie, named.length, failed) ? withTitleFailures(failures(results, used), failed) : failures(results, used);
   const showings = named
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
     .map((s) => ({ ...tidy(s), ...(near && { km: kms.get(s.cinema) }) }));
   // No playing list here: an empty one would read as "nothing is playing".
-  if (unknownPlace(where || near, matched, results)) return { date: day, showings: [], note: UNKNOWN_PLACE, skipped: failures(results, used) };
+  if (unknownPlace(where || near, matched, results)) return { date: day, showings: [], note: UNKNOWN_PLACE, skipped };
   return {
     date: day,
     showings: showings.slice(0, MAX_ROWS),
     ...(showings.length > MAX_ROWS && { note: `${showings.length - MAX_ROWS} more showings left out; narrow with movie, where or after.` }),
     ...(movie && !showings.length && { playing: [...new Set(upcoming.map((s) => s.movie))].slice(0, MAX_TITLES) }),
-    skipped: failures(results, used),
+    skipped,
   };
 }
