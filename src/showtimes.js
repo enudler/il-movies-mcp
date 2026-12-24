@@ -3,10 +3,13 @@ const MAX_TITLES = 60;
 
 export const israelNow = (date = new Date()) => date.toLocaleString("sv-SE", { timeZone: "Asia/Jerusalem" }).slice(0, 16).replace(" ", "T");
 
+const DAY_START = "05:00";
+const addDays = (date, days) => new Date(Date.parse(`${date}T12:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 /** A show that starts before 05:00 belongs to the evening before, as Yes Planet and Rav Hen file it. */
 export function businessDay(time) {
   const date = time.slice(0, 10);
-  return time.slice(11, 16) < "05:00" ? new Date(Date.parse(`${date}T12:00Z`) - 86_400_000).toISOString().slice(0, 10) : date;
+  return time.slice(11, 16) < DAY_START ? addDays(date, -1) : date;
 }
 
 // "ד"ר דום" should find "דר דום": quotes and geresh are dropped, other punctuation splits words.
@@ -118,7 +121,9 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
 
 export async function findShowtimes({ movie, where, near, within_km, date, chain, after, tag }, sources, now = israelNow()) {
   const day = date ?? businessDay(now);
-  const from = after ? `${day}T${after}` : day === businessDay(now) ? now : `${day}T00:00`;
+  // An after in the small hours is the night that follows `day`; today never starts before now.
+  const start = after ? `${after < DAY_START ? addDays(day, 1) : day}T${after}` : `${day}T00:00`;
+  const from = day === businessDay(now) && start < now ? now : start;
   const used = sources.filter((s) => !chain || s.name === chain);
   const { keep, km } = place({ where, near, within_km });
   const kms = new Map();

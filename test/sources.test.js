@@ -71,7 +71,7 @@ test("Cinema City: the windows-1255 listing gives Hebrew titles, halls and speci
 });
 
 test("a chain that is down is skipped and the others answer", async () => {
-  const out = await findShowtimes({ date: "2026-12-19", after: "00:00" }, [yesPlanet, ravHen, movieland], "2026-12-19T10:00");
+  const out = await findShowtimes({ date: "2026-12-19" }, [yesPlanet, ravHen, movieland], "2026-12-19T10:00");
   assert.deepEqual(out.skipped, [{ chain: "rav_hen", reason: "www.rav-hen.co.il answered 503" }]);
   assert.deepEqual([...new Set(out.showings.map((s) => s.chain))].sort(), ["movieland", "yes_planet"]);
 });
@@ -82,9 +82,9 @@ test("an English title works where Yes Planet has no cinema, and when only anoth
   const netanya = await movieDates({ movie: "avengers", where: "נתניה" }, sources, store, "2026-12-19T10:00");
   assert.deepEqual(netanya.dates, [{ date: "2026-12-19", cinemas: [{ chain: "movieland", cinema: "מובילנד נתניה", movie: 'הנוקמים: עלייתו של ד"ר דום', times: ["00:00"] }] }]);
 
-  const only = await findShowtimes({ movie: "Dune", chain: "movieland", date: "2026-12-19", after: "00:00" }, sources, "2026-12-19T10:00");
+  const only = await findShowtimes({ movie: "Dune", chain: "movieland", date: "2026-12-19" }, sources, "2026-12-19T10:00");
   assert.deepEqual([...new Set(only.showings.map((s) => s.movie))], ["חולית חלק שלישי"]);
-  const avengers = await findShowtimes({ movie: "Avengers Doomsday", chain: "movieland", date: "2026-12-19", after: "00:00" }, sources, "2026-12-19T10:00");
+  const avengers = await findShowtimes({ movie: "Avengers Doomsday", chain: "movieland", date: "2026-12-19" }, sources, "2026-12-19T10:00");
   assert.deepEqual(avengers.showings.map((s) => s.cinema), ["מובילנד חיפה", "מובילנד בת ים", "מובילנד נתניה"]);
 });
 
