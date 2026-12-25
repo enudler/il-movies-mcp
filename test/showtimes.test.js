@@ -140,6 +140,106 @@ test("near keeps cinemas within the distance, gives km, and drops a cinema with 
   assert.ok(!("km" in (await findShowtimes({}, [source("a", rows)], NOW)).showings[0]));
 });
 
+// Unlike `one`, these ask `keep` about each cinema, as the real sources do.
+const listed = (name, rows) => ({ ...source(name, rows), upcoming: async (keep) => rows.filter((r) => keep({ name: r.cinema, city: r.city })) });
+const haifaShow = (movie, time, extra) => show(movie, time, "פלאנט חיפה", { city: "חיפה", ...extra });
+
+test("a place that matches no cinema says so, instead of looking like nothing is showing", async () => {
+  const src = listed("a", [haifaShow("א", "2026-12-20T20:00", { lat: 32.79, lng: 35.0 })]);
+  const found = await findShowtimes({ where: "Haifa", movie: "א" }, [src], NOW);
+  assert.match(found.note, /No cinema matches this place/);
+  assert.deepEqual([found.showings, found.skipped, "playing" in found], [[], [], false]);
+  const dated = await movieDates({ movie: "א", where: "Haifa" }, [src], memory(), NOW);
+  assert.match(dated.note, /No cinema matches this place/);
+  assert.deepEqual([dated.dates, dated.opened, dated.skipped], [[], [], []]);
+  assert.match((await findShowtimes({ near: "29.55,34.95" }, [src], NOW)).note, /No cinema matches this place.*within_km/);
+  assert.doesNotMatch(found.note, /within_km|leave chain out/);
+  assert.match((await findShowtimes({ where: "Haifa", chain: "a" }, [src], NOW)).note, /leave chain out/);
+  assert.match((await movieDates({ movie: "א", where: "Haifa", chain: "a" }, [src], memory(), NOW)).note, /leave chain out/);
+});
+
+test("a known place with nothing to show, or no place at all, gets no note", async () => {
+  const src = listed("a", [haifaShow("א", "2026-12-20T14:00")]);
+  for (const args of [{ where: "חיפה" }, {}]) assert.ok(!("note" in (await findShowtimes(args, [src], NOW))));
+  for (const args of [{ movie: "ב", where: "חיפה" }, { movie: "ב" }]) assert.ok(!("note" in (await movieDates(args, [src], memory(), NOW))));
+});
+
+test("a failed chain may have the place, so there is no unknown-place note", async () => {
+  const down = async () => {
+    throw new Error("down");
+  };
+  const sources = [listed("a", [haifaShow("א", "2026-12-20T20:00")]), { name: "b", label: "b", showings: down, upcoming: down }];
+  for (const out of [await findShowtimes({ where: "Haifa" }, sources, NOW), await movieDates({ movie: "א", where: "Haifa" }, sources, memory(), NOW)]) {
+    assert.ok(!("note" in out));
+    assert.deepEqual(out.skipped, [{ chain: "b", reason: "down" }]);
+  }
+});
+
+const failing = async () => {
+  throw new Error("down");
+};
+const untitled = (name) => ({ ...listed(name, []), titles: failing });
+const TITLES_DOWN = { chain: "t", reason: "English titles: down" };
+
+test("an English search that finds nothing while titles fail names the chain and saves nothing", async () => {
+  const sources = [listed("a", [show("חולית", "2026-12-20T20:00")]), untitled("t")];
+  const store = memory();
+  store.save = async () => assert.fail("saved");
+  for (const chain of [undefined, "a"]) {
+    assert.deepEqual((await findShowtimes({ movie: "dune", chain }, sources, NOW)).skipped, [TITLES_DOWN]);
+    const dated = await movieDates({ movie: "dune", chain }, sources, store, NOW);
+    assert.deepEqual([dated.dates, dated.opened, dated.skipped], [[], [], [TITLES_DOWN]]);
+  }
+});
+
+test("after a title failure the next good check reports no old dates, and earlier notes are kept", async () => {
+  const rows = [show("חולית", "2026-12-25T20:00")];
+  let titles = failing;
+  const sources = [listed("a", rows), { ...listed("t", []), titles: () => titles() }];
+  const store = memory();
+  const check = () => movieDates({ movie: "dune" }, sources, store, NOW);
+  await check();
+  titles = async () => [{ movie: "חולית", aka: "dune" }];
+  assert.deepEqual((await check()).opened, []);
+  const notes = structuredClone(store.read());
+  titles = failing;
+  await check();
+  assert.deepEqual(store.read(), notes);
+  titles = async () => [{ movie: "חולית", aka: "dune" }];
+  rows.push(show("חולית", "2026-12-26T20:00"));
+  assert.deepEqual((await check()).opened.map((s) => s.time), ["2026-12-26T20:00"]);
+});
+
+test("a chain whose showings and titles both fail is listed once, and nothing is saved", async () => {
+  const store = memory();
+  const sources = [listed("a", []), { ...untitled("t"), upcoming: failing }];
+  const out = await movieDates({ movie: "dune" }, sources, store, NOW);
+  assert.deepEqual(out.skipped, [{ chain: "t", reason: "down" }]);
+  assert.deepEqual(store.read(), {});
+});
+
+test("a failed title source changes nothing for a Hebrew search, or an English one that matches", async () => {
+  const sources = [listed("a", [show("חולית", "2026-12-20T20:00", "פלאנט אילון", { aka: "dune" })]), untitled("t")];
+  for (const movie of ["חולית", "אווטאר", "dune"]) {
+    const store = memory();
+    assert.deepEqual((await findShowtimes({ movie }, sources, NOW)).skipped, []);
+    assert.deepEqual((await movieDates({ movie }, sources, store, NOW)).skipped, []);
+    assert.deepEqual(Object.keys(store.read()), [`${movie}|`]);
+  }
+});
+
+test("a query mixing Hebrew and English words saves nothing while titles fail", async () => {
+  let titles = failing;
+  const sources = [listed("a", [show("חולית", "2026-12-25T20:00")]), { ...listed("t", []), titles: () => titles() }];
+  const store = memory();
+  const check = () => movieDates({ movie: "dune חולית" }, sources, store, NOW);
+  assert.deepEqual((await check()).skipped, [TITLES_DOWN]);
+  assert.deepEqual(store.read(), {});
+  titles = async () => [{ movie: "חולית", aka: "dune" }];
+  const later = await check();
+  assert.deepEqual([later.dates.map((d) => d.date), later.opened], [["2026-12-25"], []]);
+});
+
 // The stub source ignores the date asked for, so each call gets the rows of one business day only.
 const starts = async (now, args, times) => {
   const out = await findShowtimes(args, [source("a", times.map((t) => show("א", t)))], now);
