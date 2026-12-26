@@ -22,13 +22,14 @@ const CINEMAS = [
 
 const TAGS = [[/לאונג/, "lounge"], [/VIP/i, "vip"], [/סינמקס/, "cinemax"], [/תלת|3D/i, "3d"]];
 // Loose on purpose: every stbox item on the page, understood or not.
-const ITEM = /(?=<div[^>]*class="(?:[^"]*\s)?stbox[\s"])/g;
+// The bounds keep a match inside one tag and one attribute: a page of unclosed divs must not take quadratic time.
+const ITEM = /(?=<div[^<>]*class="(?:[^"<>]*\s)?stbox[\s"])/g;
 // A showing after midnight has a star inside its hour. The date in the title is the calendar date.
 const SHOW = /^<div class="stbox" title="(\d\d)\/(\d\d)\/(\d{4})(?: \| ([^"]*))?"><span class="hour">(\d\d:\d\d)(?:\s*<span[^>]*>\*<\/span>)?\s*<\/span>/;
 // Searched anywhere in the item: special showings have a notice block between the hour and the hall.
 const HALL = /title="אולם הקרנה">([^<]*)</;
 
-/** Every showing on the page. Throws unless all of them were read: a blocked or changed page must not look like "no shows". */
+/** The showings read from the page, with `unread` counting the items that were not. Throws when none was read: a blocked or changed page must not look like "no shows". */
 export function parse(html, cinema) {
   const rows = html.split('<a name="m').slice(1).flatMap((block) => {
     const movie = block.match(/class="TitGreen20"[^>]{0,300}>([^<]{1,200})</)?.[1].trim();
@@ -54,8 +55,8 @@ export function parse(html, cinema) {
   // Counted over the whole page, so an item outside any movie block is missed by the rows and noticed here.
   const items = html.match(ITEM)?.length ?? 0;
   if (!items) throw new Error(`${cinema.name}: no showings found on seret.co.il's page (blocked or changed)`);
-  if (rows.length !== items) throw new Error(`${cinema.name}: read ${rows.length} of ${items} showings on seret.co.il's page`);
-  return rows;
+  if (!rows.length) throw new Error(`${cinema.name}: read 0 of ${items} showings on seret.co.il's page`);
+  return Object.assign(rows, { unread: items - rows.length });
 }
 
 // One page holds a cinema's whole week, and it is someone else's site: 15 minutes between reads of the same page.
@@ -66,6 +67,16 @@ const week = (cinema) => {
 };
 
 export const cinemas = async () => CINEMAS.map(({ chain, id, name, city, lat, lng }) => ({ chain, id, name, city, lat, lng }));
-export const upcoming = (keep, skip) => perCinema(CINEMAS.filter(keep), week, skip);
+// A page read in part gives what was read, and the cinema is named to `skip` too.
+export const upcoming = (keep, skip) =>
+  perCinema(
+    CINEMAS.filter(keep),
+    async (cinema) => {
+      const rows = await week(cinema);
+      if (rows.unread) skip?.(cinema.name, `${rows.unread} of ${rows.length + rows.unread} showings on seret.co.il's page could not be read`);
+      return rows;
+    },
+    skip,
+  );
 export const showings = async (date, keep, skip) => (await upcoming(keep, skip)).filter((s) => s.day === date);
 export const lastDate = async (keep) => (await upcoming(keep)).map((s) => s.day).sort().at(-1);

@@ -297,6 +297,23 @@ test("language notes merge titles; a lecture about the film stays separate", () 
   assert.deepEqual(byTitle(rows, "dune"), rows.slice(0, 3));
 });
 
+test("a dubbing note in the query is ignored, unless the query is only that note", () => {
+  const rows = [show(BIRDS[0], NOW), show(BIRDS[1], NOW), show("לגו (מדובב)", NOW)];
+  const titles = (query) => byTitle(rows, query).map((s) => s.movie);
+  for (const movie of [BIRDS[2], `${BIRDS[0]} - מדובב`]) assert.deepEqual(titles(movie), BIRDS.slice(0, 2), movie);
+  assert.deepEqual(titles("(מדובב)"), ["לגו (מדובב)"]);
+});
+
+test("movie_dates: a cinema read in part from the first check still reports what opens later", async () => {
+  const rows = [show("א", "2026-12-25T20:00")];
+  const partly = { ...listed("a", rows), upcoming: async (keep, skip) => (skip("x", "1 unread"), rows) };
+  const store = memory();
+  const check = async () => (await movieDates({ movie: "א" }, [partly], store, NOW)).opened.map((s) => s.time);
+  assert.deepEqual(await check(), []);
+  rows.push(show("א", "2026-12-26T20:00"));
+  assert.deepEqual(await check(), ["2026-12-26T20:00"]);
+});
+
 test("tag dubbed takes every language, a language tag only its own", async () => {
   const rows = [show("א", "2026-12-20T20:00", "x", { tags: ["dubbed", "dubbed_he"] }), show("א", "2026-12-20T21:00", "x", { tags: ["dubbed", "dubbed_ru"] })];
   const times = async (tag) => (await findShowtimes({ tag }, [source("a", rows)], NOW)).showings.map((s) => s.time.slice(11));

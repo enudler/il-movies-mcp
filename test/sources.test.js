@@ -150,6 +150,11 @@ test("Cinema City: a bare dubbing note gives no language", () => {
   assert.ok(rows.every((r) => !r.tags.some((t) => ["dubbed_he", "dubbed_ru", "original"].includes(t))));
 });
 
+test("Cinema City: a note that names Russian says so", () => {
+  const rows = cinemaCity.parse(listing(stbox("27/12/2026", "16:00", { note: "מדובב לרוסית" })), { name: "x" });
+  assert.deepEqual(rows.map((r) => r.tags), [["dubbed", "dubbed_ru"]]);
+});
+
 // Made-up listing markup in the shape of seret.co.il's.
 const GLILOT = { name: "סינמה סיטי גלילות", city: "גלילות", slug: "glilot" };
 const stbox = (date, hour, { note, star, notice, hall = "אולם 3" } = {}) =>
@@ -237,19 +242,46 @@ test("Cinema City: a page that is not understood throws with the cinema's name, 
   const good = stbox("27/12/2026", "16:00");
   const page = listing(good, stbox("27/12/2026", "18:00"));
   const none = /^סינמה סיטי גלילות: no showings found on seret\.co\.il's page \(blocked or changed\)$/;
-  const some = (read, of) => new RegExp(`^סינמה סיטי גלילות: read ${read} of ${of} showings on seret\\.co\\.il's page$`);
+  const noneRead = /^סינמה סיטי גלילות: read 0 of 2 showings on seret\.co\.il's page$/;
   const cases = [
     ["<html><title>Just a moment...</title><body></body></html>", none],
     ["", none],
     [page.replaceAll("stbox", "showbox"), none],
-    [page.replaceAll('class="hour"', 'class="time"'), some(0, 2)],
-    [page.replaceAll("TitGreen20", "TitBlue20"), some(0, 2)],
-    [listing(good, stbox("27-12-2026", "18:00")), some(1, 2)],
-    [listing(good, stbox("27/12/2026", "6pm")), some(1, 2)],
-    [listing(good, good.replace('class="stbox"', 'class="stbox soon"')), some(1, 2)],
-    [`<html><body>${good}${movieBlock(good)}</body></html>`, some(1, 2)],
+    [page.replaceAll('class="hour"', 'class="time"'), noneRead],
+    [page.replaceAll("TitGreen20", "TitBlue20"), noneRead],
   ];
   for (const [html, message] of cases) assert.throws(() => cinemaCity.parse(html, GLILOT), { message }, html);
+  const partly = [
+    listing(good, stbox("27-12-2026", "18:00")),
+    listing(good, stbox("27/12/2026", "6pm")),
+    listing(good, good.replace('class="stbox"', 'class="stbox soon"')),
+    `<html><body>${good}${movieBlock(good)}</body></html>`,
+  ];
+  for (const html of partly) {
+    const rows = cinemaCity.parse(html, GLILOT);
+    assert.deepEqual([rows.length, rows.unread], [1, 1], html);
+  }
+});
+
+test("Cinema City: a page read in part gives what was read and names the cinema with the unread count", async () => {
+  const page = listing(stbox("27/12/2026", "16:00"), stbox("27/12/2026", "6pm"), stbox("27/12/2026", "7pm"));
+  // Served as UTF-8, so the Hebrew comes out garbled; only times and counts are checked.
+  mock.method(globalThis, "fetch", async () => new Response(page));
+  const skipped = [{ chain: "cinema_city", cinema: "סינמה סיטי גלילות", reason: "2 of 3 showings on seret.co.il's page could not be read" }];
+  // Twice: the second answer comes from the cache and says the same.
+  for (let i = 0; i < 2; i++) {
+    const out = await findShowtimes({ date: "2026-12-27", where: "גלילות" }, [cinemaCity], "2026-12-26T10:00");
+    assert.deepEqual([out.showings.map((s) => s.time), out.skipped], [["2026-12-27T16:00"], skipped]);
+  }
+});
+
+test("Cinema City: many unclosed divs do not stall the parser", () => {
+  const junk = "<div ".repeat(80_000);
+  const started = performance.now();
+  assert.equal(cinemaCity.parse(listing(stbox("27/12/2026", "16:00"), junk), GLILOT).length, 1);
+  assert.throws(() => cinemaCity.parse(junk, GLILOT), /no showings found/);
+  // Milliseconds when linear, many seconds when quadratic: the wide limit keeps a slow machine from failing it.
+  assert.ok(performance.now() - started < 5000);
 });
 
 test("Cinema City: a page that was not understood is read again on the next question", async () => {

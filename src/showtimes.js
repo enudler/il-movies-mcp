@@ -39,12 +39,17 @@ const unfill = (words) => {
   return rest.some((w) => /\p{L}/u.test(w)) ? rest : words;
 };
 
-/** What two chains' titles of one film share: no dubbing or subtitle note, no filler word. Used to compare, never shown. */
-const titleKey = (title) => unfill(fold(String(title ?? "").replace(LANG_NOTE, " ").replace(LANG_TAIL, "")).split(" ")).join(" ");
+const unnote = (title) => String(title ?? "").replace(LANG_NOTE, " ").replace(LANG_TAIL, "");
 
-/** Like `matcher`, for titles: the filler word is not required, and a number must be a whole word ("3" is not "13"). */
+/** What two chains' titles of one film share: no dubbing or subtitle note, no filler word. Used to compare, never shown. */
+const titleKey = (title) => unfill(fold(unnote(title)).split(" ")).join(" ");
+
+/**
+ * Like `matcher`, for titles: the filler word is not required, and a number must be a whole word ("3" is not "13").
+ * A dubbing note in the query is ignored, unless the query is nothing else.
+ */
 function titleMatcher(query) {
-  const words = unfill(fold(query).split(" ").filter(Boolean));
+  const words = unfill((fold(unnote(query)) || fold(query)).split(" ").filter(Boolean));
   return (...texts) => {
     const hay = texts.map(fold).join(" ");
     const whole = new Set(hay.split(" "));
@@ -177,7 +182,9 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
       const chain = used[i].name;
       const known = search[chain];
       const seen = { ...known };
-      const unread = new Set(lost.filter((l) => l.chain === chain).map((l) => `~${l.cinema}`));
+      // A cinema read in part has showings here: it gets its baseline now, or an item that never reads would mute it for good.
+      const answered = new Set(r.value.map((s) => s.cinema));
+      const unread = new Set(lost.filter((l) => l.chain === chain && !answered.has(l.cinema)).map((l) => `~${l.cinema}`));
       if (!known) for (const marker of unread) seen[marker] = BASELINE;
       for (const s of live) seen[idOf(s)] ??= known && !(`~${s.cinema}` in known) ? nowMs : BASELINE;
       // A cinema that was read now, even with nothing on sale, has its baseline.
