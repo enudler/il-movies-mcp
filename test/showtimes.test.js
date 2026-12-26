@@ -269,3 +269,72 @@ test("after midnight and at the change of day, after still starts no earlier tha
   assert.deepEqual(await starts("2026-12-21T04:59", { after: "04:00" }, ["2026-12-21T04:30", "2026-12-21T04:59"]), ["2026-12-20", ["2026-12-21T04:59"]]);
   assert.deepEqual(await starts("2026-12-21T05:00", { after: "00:30" }, ["2026-12-21T14:00", "2026-12-22T00:45"]), ["2026-12-21", ["2026-12-22T00:45"]]);
 });
+
+const BIRDS = ["אנגרי בירדס 3", "אנגרי בירדס הסרט 3", "אנגרי בירדס 3 (מדובב)"];
+const chainOf = (name, movie, extra) => listed(name, [show(movie, "2026-12-20T20:00", name, { chain: name, ...extra })]);
+
+test("one film under each chain's own name is found by any of them, in both tools", async () => {
+  const sources = [chainOf("cc", BIRDS[0]), chainOf("yp", BIRDS[1], { aka: "the angry birds movie 3" }), chainOf("ml", BIRDS[2])];
+  for (const movie of ["angry birds", BIRDS[1], BIRDS[0]]) {
+    const found = await findShowtimes({ movie }, sources, NOW);
+    assert.deepEqual(found.showings.map((s) => [s.cinema, s.movie]), [["cc", BIRDS[0]], ["ml", BIRDS[2]], ["yp", BIRDS[1]]], movie);
+    const dated = await movieDates({ movie }, sources, memory(), NOW);
+    assert.deepEqual(dated.dates[0].cinemas.map((c) => c.movie), [BIRDS[0], BIRDS[2], BIRDS[1]], movie);
+  }
+  assert.equal(byTitle([show(BIRDS[0], NOW)], BIRDS[1]).length, 1);
+});
+
+test("another sequel number is another film, and the filler word alone does not match everything", () => {
+  const titles = (list, query) => byTitle(list.map((t) => show(t, NOW)), query).map((s) => s.movie);
+  assert.deepEqual(titles(["אנגרי בירדס 2", "אנגרי בירדס 13", "אנגרי בירדס הסרט 3"], "אנגרי בירדס 3"), ["אנגרי בירדס הסרט 3"]);
+  assert.deepEqual(titles(["אנגרי בירדס 3", "לגו הסרט"], "הסרט"), ["לגו הסרט"]);
+  assert.deepEqual(titles(["אנגרי בירדס 3", "הסרט"], "הסרט"), ["הסרט"]);
+  assert.deepEqual(titles(["אנגרי בירדס 3", "הסרט"], "הסרט 3"), []);
+});
+
+test("language notes merge titles; a lecture about the film stays separate", () => {
+  const rows = ["חולית: חלק שלישי", "חולית חלק שלישי (מדובב לרוסית)", "חולית חלק שלישי - מדובב", "חולית: חלק שלישי - הרצאה ברוסית"].map((t) => show(t, NOW, "x", t === "חולית: חלק שלישי" ? { aka: "dune part three" } : {}));
+  assert.deepEqual(byTitle(rows, "dune"), rows.slice(0, 3));
+});
+
+test("tag dubbed takes every language, a language tag only its own", async () => {
+  const rows = [show("א", "2026-12-20T20:00", "x", { tags: ["dubbed", "dubbed_he"] }), show("א", "2026-12-20T21:00", "x", { tags: ["dubbed", "dubbed_ru"] })];
+  const times = async (tag) => (await findShowtimes({ tag }, [source("a", rows)], NOW)).showings.map((s) => s.time.slice(11));
+  assert.deepEqual([await times("dubbed"), await times("dubbed_ru")], [["20:00", "21:00"], ["21:00"]]);
+});
+
+const SOLD = { sold_out: true };
+
+test("movie_dates marks sold-out times, and a date only when everything listed is sold out", async () => {
+  const rows = [
+    show("א", "2026-12-25T17:00", "x", SOLD),
+    show("א", "2026-12-25T19:00", "x", SOLD),
+    show("א", "2026-12-26T17:00", "x", SOLD),
+    show("א", "2026-12-26T21:00", "x", SOLD),
+    show("א", "2026-12-26T21:00", "x", { sold_out: false }),
+    show("א", "2026-12-27T17:00", "x", SOLD),
+    show("א", "2026-12-27T18:00", "y"),
+  ];
+  const { dates } = await movieDates({ movie: "א" }, [one(() => rows)], memory(), NOW);
+  assert.deepEqual(dates.map((d) => [d.date, d.sold_out, d.cinemas.map((c) => [c.cinema, c.times, c.sold_out_times])]), [
+    ["2026-12-25", true, [["x", ["17:00", "19:00"], ["17:00", "19:00"]]]],
+    ["2026-12-26", undefined, [["x", ["17:00", "21:00", "21:00"], ["17:00"]]]],
+    ["2026-12-27", undefined, [["x", ["17:00"], ["17:00"]], ["y", ["18:00"], undefined]]],
+  ]);
+  assert.ok(!("sold_out" in dates[1]) && !("sold_out_times" in dates[2].cinemas[1]));
+});
+
+test("a new date that is already sold out is still reported as opened", async () => {
+  const store = memory();
+  let rows = [];
+  const check = () => movieDates({ movie: "א" }, [one(() => rows)], store, NOW);
+  await check();
+  rows = [show("א", "2026-12-25T20:00", "x", SOLD)];
+  assert.deepEqual((await check()).opened.map((s) => [s.time, s.sold_out]), [["2026-12-25T20:00", true]]);
+});
+
+test("a cinema with two titles of one film gets an entry for each", async () => {
+  const rows = [show(BIRDS[0], "2026-12-25T17:00"), show(BIRDS[2], "2026-12-25T18:00")];
+  const { dates } = await movieDates({ movie: BIRDS[0] }, [one(() => rows)], memory(), NOW);
+  assert.deepEqual(dates[0].cinemas.map((c) => [c.movie, c.times]), [[BIRDS[0], ["17:00"]], [BIRDS[2], ["18:00"]]]);
+});

@@ -28,6 +28,30 @@ export function matcher(query) {
   };
 }
 
+const LANG_NOTE = /[([][^()[\]]*(?:מדובב|דיבוב|כתוביות|אנגלית|רוסית|עברית)[^()[\]]*[)\]]/g;
+const LANG_TAIL = /[\s\-–:]+מדובב(?:\s+ל?(?:עברית|רוסית))?\s*$/;
+// "The movie": some chains add it to a title and others do not.
+const FILLER = "הסרט";
+
+// Drops the filler word, unless nothing with a letter would be left.
+const unfill = (words) => {
+  const rest = words.filter((w) => w !== FILLER);
+  return rest.some((w) => /\p{L}/u.test(w)) ? rest : words;
+};
+
+/** What two chains' titles of one film share: no dubbing or subtitle note, no filler word. Used to compare, never shown. */
+const titleKey = (title) => unfill(fold(String(title ?? "").replace(LANG_NOTE, " ").replace(LANG_TAIL, "")).split(" ")).join(" ");
+
+/** Like `matcher`, for titles: the filler word is not required, and a number must be a whole word ("3" is not "13"). */
+function titleMatcher(query) {
+  const words = unfill(fold(query).split(" ").filter(Boolean));
+  return (...texts) => {
+    const hay = texts.map(fold).join(" ");
+    const whole = new Set(hay.split(" "));
+    return words.every((w) => (/^\p{N}+$/u.test(w) ? whole.has(w) : hay.includes(w)));
+  };
+}
+
 /** English names for Hebrew titles, from every source that has them, whatever chain or place the question is about. */
 async function aliases(sources) {
   const titled = sources.filter((s) => s.titles);
@@ -43,12 +67,12 @@ function withTitleFailures(skipped, failed) {
   return [...skipped, ...failed.filter((f) => !listed.has(f.chain)).map((f) => ({ ...f, reason: `English titles: ${f.reason}` }))];
 }
 
-/** Rows the query names, by their own title or by an alias of that same Hebrew title. */
+/** Rows the query names, by their own title or by an alias, with every chain's variant of the same title. */
 export function byTitle(rows, movie, known = []) {
   if (!fold(movie)) throw new Error("movie needs at least one letter or digit");
-  const names = matcher(movie);
-  const titles = new Set([...rows, ...known].filter((s) => names(s.movie, s.aka)).map((s) => fold(s.movie)));
-  return rows.filter((s) => titles.has(fold(s.movie)));
+  const names = titleMatcher(movie);
+  const titles = new Set([...rows, ...known].filter((s) => names(s.movie, s.aka)).map((s) => titleKey(s.movie)));
+  return rows.filter((s) => titles.has(titleKey(s.movie)));
 }
 
 const RAD = Math.PI / 180;
@@ -83,12 +107,34 @@ export function prune(all, today, max = MAX_SEARCHES) {
   return Object.fromEntries(kept.slice(-max));
 }
 
+/** Sorted rows as dates, each with one entry per cinema and title, marking what is sold out. */
+function byDate(rows) {
+  const dates = new Map();
+  for (const s of rows) {
+    const entries = dates.get(s.day) ?? dates.set(s.day, new Map()).get(s.day);
+    const id = `${s.cinema}|${s.movie}`;
+    (entries.get(id) ?? entries.set(id, []).get(id)).push(s);
+  }
+  return [...dates].map(([date, entries]) => ({
+    date,
+    ...([...entries.values()].every((shows) => shows.every((s) => s.sold_out)) && { sold_out: true }),
+    cinemas: [...entries.values()].map((shows) => {
+      const times = shows.map((s) => s.time.slice(11));
+      // A time is sold out only when no hall still has a seat for it.
+      const free = new Set(shows.filter((s) => !s.sold_out).map((s) => s.time.slice(11)));
+      const gone = [...new Set(times.filter((t) => !free.has(t)))];
+      const { chain, cinema, movie } = shows[0];
+      return { chain, cinema, movie, times, ...(gone.length && { sold_out_times: gone }) };
+    }),
+  }));
+}
+
 // Calls that overlap would each load the file, then overwrite each other's notes: they take turns.
 let turn = Promise.resolve();
 const inTurn = (work) => (turn = turn.then(work, work));
 
 /**
- * Every date the movie can be booked for, and the date and cinema pairs first seen in the last `opened_within_hours`.
+ * Every date the chains list the movie on, sold out or not, and the date and cinema pairs first seen in the last `opened_within_hours`.
  * `store` keeps when each pair was first seen: { [search]: { [chain]: { "date|cinema": ms } } }. What a chain already sold on
  * the first check of a search is its baseline and is never reported; a chain that failed then gets its baseline when it first answers.
  * Nothing is noted when the search found nothing while a source of English titles failed.
@@ -137,13 +183,8 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   rows.sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema));
   const opened = rows.filter((s) => s.first_seen > nowMs - opened_within_hours * HOUR_MS);
 
-  const dates = new Map();
-  for (const s of rows) {
-    const cinemas = dates.get(s.day) ?? dates.set(s.day, new Map()).get(s.day);
-    (cinemas.get(s.cinema) ?? cinemas.set(s.cinema, { chain: s.chain, cinema: s.cinema, movie: s.movie, times: [] }).get(s.cinema)).times.push(s.time.slice(11));
-  }
   return {
-    dates: [...dates].map(([date, cinemas]) => ({ date, cinemas: [...cinemas.values()] })),
+    dates: byDate(rows),
     opened: opened.slice(0, MAX_ROWS).map(({ first_seen, ...s }) => tidy(s)),
     ...(opened.length > MAX_ROWS && { note: `${opened.length - MAX_ROWS} more newly opened showings left out; narrow with where.` }),
     ...(unknownPlace(where, matched, results) && { note: unknownPlaceNote({ chain }) }),
