@@ -53,10 +53,10 @@ export function createServer(sources = SOURCES, store = seenStore) {
       "When a movie search finds nothing, playing lists the titles showing that day. " +
       "To order: give the user book_url, the chain's own page for that showing, where they pick seats and pay; this server holds no seats and takes no payment. " +
       "Cinema City showtimes come from seret.co.il's listing and reach about a week ahead; its book_url is the cinema's page, where the user picks the showing again. " +
-      "tags: 2d, 3d, imax, 4dx, vip, screenx, lounge, cinemax, dubbed, subbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
+      "tags: 2d, 3d, imax, 4dx, vip, screenx, lounge, cinemax, dubbed, dubbed_he, dubbed_ru, original, subbed. dubbed covers every dubbing language; without dubbed_he or dubbed_ru the chain did not say which. original means not dubbed. seats_free_pct (Yes Planet, Rav Hen) is the share of seats still free. " +
       "With near, only cinemas within within_km are searched and each showing has km, the straight-line distance; where needs an exact word from the name, near does not. " +
       "A show that starts before 05:00 is listed under the evening before, so an after before 05:00 means the night that follows date (date 2026-12-20 with after 00:30 starts at 00:30 on 2026-12-21). " +
-      "Chains that could not be read are listed under skipped; an entry with cinema means only that cinema could not be read, so its absence from the answer proves nothing. " +
+      "Chains that could not be read are listed under skipped; an entry with cinema means only that cinema could not be read, or only in part, so what is missing from the answer for it proves nothing. " +
       "A note about the last published date means date is beyond what those chains have published, so their empty answer does not mean nothing will play.",
     {
       movie: WORDS.optional().describe("Words from the title"),
@@ -65,7 +65,7 @@ export function createServer(sources = SOURCES, store = seenStore) {
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD").optional().describe("Day in Israel; today when omitted"),
       after: z.string().regex(/^\d{2}:\d{2}$/, "HH:MM").optional().describe("Earliest start time, HH:MM. Before 05:00 means after midnight at the end of date. For today, never earlier than now"),
       chain: CHAIN,
-      tag: z.string().max(20).optional().describe("Only showings with this tag, e.g. 'imax', 'dubbed', 'vip', '3d'"),
+      tag: z.string().max(20).optional().describe("Only showings with this tag, e.g. 'imax', 'vip', '3d', 'dubbed', 'dubbed_he', 'dubbed_ru', 'original'"),
     },
     READ,
     wrap((args) => findShowtimes(args, sources)),
@@ -73,12 +73,14 @@ export function createServer(sources = SOURCES, store = seenStore) {
 
   server.tool(
     "movie_dates",
-    "Every upcoming date a movie can be booked for, by cinema, and what opened lately. " +
-      "dates lists each date with its cinemas and start times. opened lists the showings on a date and cinema the server first saw in the last opened_within_hours, each with book_url for picking seats and paying. " +
+    "Every upcoming date the chains list a movie on, by cinema, including sold-out ones, and what opened lately. " +
+      "dates lists each date with its cinemas and start times; a cinema appears once for each title it uses for the film. " +
+      "sold_out_times are sold-out start times and sold_out on a date means everything listed is sold out. Only Yes Planet and Rav Hen say what is sold out; for Movieland and Cinema City an unmarked time may still be full. " +
+      "opened lists the showings on a date and cinema the server first saw in the last opened_within_hours, each with book_url for picking seats and paying. " +
       "The server only notices a new date when this tool is called: the first call for a movie and where records what is already on sale and reports none of it; later calls with the same movie and where report what appeared since. " +
       "To learn when sales for a new date open (a premiere, next week's schedule), call it on a schedule, e.g. daily, and tell the user when opened is not empty. " +
       "An empty dates list with no note and nothing under skipped means the chains do not sell the movie there yet; keep checking. " +
-      "A note saying no cinema matches the place means where matched nothing: correct where, since waiting will not help. A chain under skipped could not be read, so the empty list proves nothing about it. An entry under skipped with cinema means only that cinema could not be read, so its absence proves nothing. " +
+      "A note saying no cinema matches the place means where matched nothing: correct where, since waiting will not help. A chain under skipped could not be read, so the empty list proves nothing about it. An entry under skipped with cinema means only that cinema could not be read, or only in part, so what is missing for it proves nothing. " +
       "Cinema City comes from seret.co.il's listing: its regular weekly schedule is there, one-off advance sales may not be.",
     {
       movie: WORDS.min(2).describe("Words from the title, in Hebrew; an English title works for any film Yes Planet or Rav Hen sell"),
