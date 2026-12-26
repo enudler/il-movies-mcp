@@ -8,9 +8,10 @@ Unofficial. Not affiliated with Yes Planet, Rav Hen, Cinema City, Movieland or s
 ## What it does
 
 - Finds showings for one day across four chains, by movie, cinema or city, start time and format (IMAX, 4DX, VIP, 3D, dubbed).
+- Tags dubbing by language (`dubbed_he`, `dubbed_ru`) where the chain says it, and `original` for showings that are not dubbed, where the chain's data shows it. `dubbed` covers every language.
 - Gives each showing's booking link. You pick seats and pay on the chain's own page; the server holds no seats and takes no payment.
-- Lists every date a movie is on sale, per cinema, and reports dates that opened since it last looked. Run that on a schedule to hear when a premiere or next week's schedule opens.
-- Takes Hebrew titles, and English ones for any film Yes Planet or Rav Hen sell.
+- Lists every date the chains list a movie on, per cinema, including sold-out ones (marked for Yes Planet and Rav Hen), and reports dates that opened since it last looked. Run that on a schedule to hear when a premiere or next week's schedule opens.
+- Takes Hebrew titles, and English ones for any film Yes Planet or Rav Hen sell. A film is found in every chain even when one adds "הסרט" or a dubbing note to its title; each keeps its own title.
 - Needs no account and no sign-in.
 
 | Chain | Showtimes from | Seats left | Booking link goes to |
@@ -125,7 +126,7 @@ Risky switches: none. No tool books, holds, pays or changes anything at a cinema
 | Tool | What it does | Changes anything? |
 |---|---|---|
 | `find_showtimes` | Showings for one day, earliest first, with booking links. Filters: `movie`, `where` (cinema or city), `near` + `within_km`, `date`, `after`, `chain`, `tag`. | No |
-| `movie_dates` | Every date a movie is on sale, by cinema, and the dates first seen in the last `opened_within_hours` (24 by default). | Only its own notes: which dates it has seen, in `seen.json` |
+| `movie_dates` | Every date the chains list a movie on, by cinema, with sold-out times and dates marked (Yes Planet and Rav Hen only), and the dates first seen in the last `opened_within_hours` (24 by default). | Only its own notes: which dates it has seen, in `seen.json` |
 | `list_cinemas` | Each chain's cinemas with their city; with `near`, the nearest first. | No |
 
 Good to know:
