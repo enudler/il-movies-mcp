@@ -27,8 +27,9 @@ const SHOW = /^<div class="stbox" title="(\d\d)\/(\d\d)\/(\d{4})(?: \| ([^"]*))?
 // Searched anywhere in the item: special showings have a notice block between the hour and the hall.
 const HALL = /title="אולם הקרנה">([^<]*)</;
 
+/** Every showing on the page. Throws unless all of them were read: a blocked or changed page must not look like "no shows". */
 export function parse(html, cinema) {
-  return html.split('<a name="m').slice(1).flatMap((block) => {
+  const rows = html.split('<a name="m').slice(1).flatMap((block) => {
     const movie = block.match(/class="TitGreen20"[^>]{0,300}>([^<]{1,200})</)?.[1].trim();
     // The first piece is what stands before the block's first item.
     return block.split(ITEM).slice(1).flatMap((item) => {
@@ -49,6 +50,11 @@ export function parse(html, cinema) {
       };
     });
   });
+  // Counted over the whole page, so an item outside any movie block is missed by the rows and noticed here.
+  const items = html.match(ITEM)?.length ?? 0;
+  if (!items) throw new Error(`${cinema.name}: no showings found on seret.co.il's page (blocked or changed)`);
+  if (rows.length !== items) throw new Error(`${cinema.name}: read ${rows.length} of ${items} showings on seret.co.il's page`);
+  return rows;
 }
 
 // One page holds a cinema's whole week, and it is someone else's site: 15 minutes between reads of the same page.

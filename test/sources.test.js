@@ -148,7 +148,8 @@ const down = () => new Response("", { status: 503 });
 const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
 
 test("Cinema City: a cinema that fails is named under skipped and the others answer", async () => {
-  for (const [other, reason] of [[down, /answered 503/], [timeout, /timeout/]]) {
+  const challenge = () => new Response("<html><title>Just a moment...</title></html>");
+  for (const [other, reason] of [[down, /answered 503/], [timeout, /timeout/], [challenge, /no showings found/]]) {
     clearCache();
     onlyGlilot(other);
     const out = await findShowtimes({ date: "2026-12-20" }, [cinemaCity], "2026-12-19T10:00");
@@ -190,4 +191,32 @@ test("Cineworld: a cinema whose showings or dates fail is skipped alone", async 
   await run(/film-events\/in-cinema\/2\//, (skip) => yesPlanet.showings("2026-12-19", everywhere, skip));
   await run(/film-events\/in-cinema\/2\//, (skip) => yesPlanet.upcoming(everywhere, skip));
   await run(/dates\/in-cinema\/2\//, (skip) => yesPlanet.upcoming(everywhere, skip));
+});
+
+test("Cinema City: a page that is not understood throws with the cinema's name, never an empty list", () => {
+  const good = stbox("27/12/2026", "16:00");
+  const page = listing(good, stbox("27/12/2026", "18:00"));
+  const none = /^סינמה סיטי גלילות: no showings found on seret\.co\.il's page \(blocked or changed\)$/;
+  const some = (read, of) => new RegExp(`^סינמה סיטי גלילות: read ${read} of ${of} showings on seret\\.co\\.il's page$`);
+  const cases = [
+    ["<html><title>Just a moment...</title><body></body></html>", none],
+    ["", none],
+    [page.replaceAll("stbox", "showbox"), none],
+    [page.replaceAll('class="hour"', 'class="time"'), some(0, 2)],
+    [page.replaceAll("TitGreen20", "TitBlue20"), some(0, 2)],
+    [listing(good, stbox("27-12-2026", "18:00")), some(1, 2)],
+    [listing(good, stbox("27/12/2026", "6pm")), some(1, 2)],
+    [listing(good, good.replace('class="stbox"', 'class="stbox soon"')), some(1, 2)],
+    [`<html><body>${good}${movieBlock(good)}</body></html>`, some(1, 2)],
+  ];
+  for (const [html, message] of cases) assert.throws(() => cinemaCity.parse(html, GLILOT), { message }, html);
+});
+
+test("Cinema City: a page that was not understood is read again on the next question", async () => {
+  let page = "<html><title>Just a moment...</title></html>";
+  mock.method(globalThis, "fetch", async () => new Response(page));
+  const glilot = (c) => c.city === "גלילות";
+  await assert.rejects(cinemaCity.upcoming(glilot), /no showings found/);
+  page = fixture("seret-theatre.html");
+  assert.equal((await cinemaCity.upcoming(glilot)).length, 8);
 });
