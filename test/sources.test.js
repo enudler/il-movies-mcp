@@ -65,7 +65,7 @@ test("Cinema City: the windows-1255 listing gives Hebrew titles, halls and speci
   const rows = await cinemaCity.upcoming(glilot);
   assert.equal(rows.length, 8);
   assert.ok(rows.every((r) => /^[\u0590-\u05ff\d\s:"'.,!?()-]+$/.test(r.movie) && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(r.time)), JSON.stringify(rows.map((r) => r.movie)));
-  assert.ok(rows.some((r) => r.tags.length) && rows.some((r) => r.hall?.startsWith("אולם")));
+  assert.ok(rows.some((r) => r.tags.length) && rows.every((r) => r.hall?.startsWith("אולם")));
   assert.equal(rows[0].book_url, "https://www.cinema-city.co.il/city/glilot");
   assert.equal(calls.length, 1);
 });
@@ -148,4 +148,123 @@ test("Cinema City: a bare dubbing note gives no language", () => {
   const dubbed = rows.filter((r) => r.tags.includes("dubbed"));
   assert.ok(dubbed.length);
   assert.ok(rows.every((r) => !r.tags.some((t) => ["dubbed_he", "dubbed_ru", "original"].includes(t))));
+});
+
+// Made-up listing markup in the shape of seret.co.il's.
+const GLILOT = { name: "סינמה סיטי גלילות", city: "גלילות", slug: "glilot" };
+const stbox = (date, hour, { note, star, notice, hall = "אולם 3" } = {}) =>
+  `<div class="stbox" title="${date}${note ? ` | ${note}` : ""}"><span class="hour">${hour}${star ? '<span style="color:red;">*</span>' : ""}</span> ` +
+  `${notice ? `<div class="specialnotice" title="${notice}">${notice}</div>` : ""}${hall ? `<span style="display:block;" title="אולם הקרנה">${hall}</span>` : ""}</div>`;
+const movieBlock = (...items) => `<a name="m1"></a><div><a href="s_movies.asp?MID=1" class="TitGreen20" title="x">סרט</a></div><div class="dayhours">${items.join(" ")}</div>`;
+const listing = (...items) => `<html><body>${movieBlock(...items)}</body></html>`;
+
+test("Cinema City: a starred hour is a showing after midnight, filed under the evening before", () => {
+  const rows = cinemaCity.parse(listing(stbox("26/12/2026", "21:00"), stbox("27/12/2026", "00:10", { star: true }), stbox("27/12/2026", "14:00")), GLILOT);
+  assert.deepEqual(rows.map((r) => [r.time, r.day, r.hall]), [
+    ["2026-12-26T21:00", "2026-12-26", "אולם 3"],
+    ["2026-12-27T00:10", "2026-12-26", "אולם 3"],
+    ["2026-12-27T14:00", "2026-12-27", "אולם 3"],
+  ]);
+});
+
+test("Cinema City: a notice between the hour and the hall loses neither the hall nor the tag", () => {
+  const specials = ["מדובב", "VIP", "לאונג'", "סינמקס"];
+  const rows = cinemaCity.parse(listing(...specials.map((note, i) => stbox("27/12/2026", "16:00", { note, notice: note, hall: `אולם ${i + 1}` }))), GLILOT);
+  assert.deepEqual(rows.map((r) => [r.hall, r.tags]), [["אולם 1", ["dubbed"]], ["אולם 2", ["vip"]], ["אולם 3", ["lounge"]], ["אולם 4", ["cinemax"]]]);
+});
+
+test("Cinema City: a showing with no hall does not borrow the next one's", () => {
+  const rows = cinemaCity.parse(listing(stbox("27/12/2026", "16:00", { hall: null }), stbox("27/12/2026", "18:00")), GLILOT);
+  assert.deepEqual(rows.map((r) => r.hall), [undefined, "אולם 3"]);
+});
+
+// TID 112 answers with the fixture; `other` answers every other cinema's page.
+const onlyGlilot = (other) =>
+  mock.method(globalThis, "fetch", async (url) => {
+    calls.push(String(url));
+    return /TID=112$/.test(url) ? new Response(fixture("seret-theatre.html")) : other();
+  });
+const down = () => new Response("", { status: 503 });
+const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+test("Cinema City: a cinema that fails is named under skipped and the others answer", async () => {
+  const challenge = () => new Response("<html><title>Just a moment...</title></html>");
+  for (const [other, reason] of [[down, /answered 503/], [timeout, /timeout/], [challenge, /no showings found/]]) {
+    clearCache();
+    onlyGlilot(other);
+    const out = await findShowtimes({ date: "2026-12-20" }, [cinemaCity], "2026-12-19T10:00");
+    assert.ok(out.showings.length && out.showings.every((s) => s.cinema === "סינמה סיטי גלילות"));
+    assert.equal(out.skipped.length, 7);
+    assert.ok(out.skipped.every((s) => s.chain === "cinema_city" && s.cinema.startsWith("סינמה סיטי ") && s.cinema !== "סינמה סיטי גלילות" && reason.test(s.reason)));
+  }
+});
+
+test("Cinema City: when every cinema fails the chain is listed once, and the page is asked for again next time", async () => {
+  mock.method(globalThis, "fetch", async (url) => {
+    calls.push(String(url));
+    return down();
+  });
+  for (let i = 0; i < 2; i++) {
+    const out = await findShowtimes({ date: "2026-12-20" }, [cinemaCity], "2026-12-19T10:00");
+    assert.deepEqual(out.skipped, [{ chain: "cinema_city", reason: "www.seret.co.il answered 503" }]);
+  }
+  assert.equal(calls.length, 16);
+});
+
+test("Cineworld: a cinema whose showings or dates fail is skipped alone", async () => {
+  const cinemas = [{ id: "1", displayName: "א", addressInfo: {} }, { id: "2", displayName: "ב", addressInfo: {} }];
+  let broken;
+  mock.method(globalThis, "fetch", async (url) => {
+    if (broken.test(url)) return down();
+    if (/cinemas\/with-event/.test(url)) return Response.json({ body: { cinemas } });
+    if (/dates\/in-cinema/.test(url)) return Response.json({ body: { dates: ["2026-12-19"] } });
+    return new Response(fixture("planet-day.json"));
+  });
+  const run = async (failing, ask) => {
+    clearCache();
+    broken = failing;
+    const lost = [];
+    const rows = await ask((cinema, reason) => lost.push([cinema, reason]));
+    assert.deepEqual(lost, [["ב", "www.planetcinema.co.il answered 503"]]);
+    assert.deepEqual([...new Set(rows.map((r) => r.cinema))], ["א"]);
+  };
+  await run(/film-events\/in-cinema\/2\//, (skip) => yesPlanet.showings("2026-12-19", everywhere, skip));
+  await run(/film-events\/in-cinema\/2\//, (skip) => yesPlanet.upcoming(everywhere, skip));
+  await run(/dates\/in-cinema\/2\//, (skip) => yesPlanet.upcoming(everywhere, skip));
+});
+
+test("Cinema City: a page that is not understood throws with the cinema's name, never an empty list", () => {
+  const good = stbox("27/12/2026", "16:00");
+  const page = listing(good, stbox("27/12/2026", "18:00"));
+  const none = /^סינמה סיטי גלילות: no showings found on seret\.co\.il's page \(blocked or changed\)$/;
+  const some = (read, of) => new RegExp(`^סינמה סיטי גלילות: read ${read} of ${of} showings on seret\\.co\\.il's page$`);
+  const cases = [
+    ["<html><title>Just a moment...</title><body></body></html>", none],
+    ["", none],
+    [page.replaceAll("stbox", "showbox"), none],
+    [page.replaceAll('class="hour"', 'class="time"'), some(0, 2)],
+    [page.replaceAll("TitGreen20", "TitBlue20"), some(0, 2)],
+    [listing(good, stbox("27-12-2026", "18:00")), some(1, 2)],
+    [listing(good, stbox("27/12/2026", "6pm")), some(1, 2)],
+    [listing(good, good.replace('class="stbox"', 'class="stbox soon"')), some(1, 2)],
+    [`<html><body>${good}${movieBlock(good)}</body></html>`, some(1, 2)],
+  ];
+  for (const [html, message] of cases) assert.throws(() => cinemaCity.parse(html, GLILOT), { message }, html);
+});
+
+test("Cinema City: a page that was not understood is read again on the next question", async () => {
+  let page = "<html><title>Just a moment...</title></html>";
+  mock.method(globalThis, "fetch", async () => new Response(page));
+  const glilot = (c) => c.city === "גלילות";
+  await assert.rejects(cinemaCity.upcoming(glilot), /no showings found/);
+  page = fixture("seret-theatre.html");
+  assert.equal((await cinemaCity.upcoming(glilot)).length, 8);
+});
+
+test("each chain knows its last published date, Cineworld without asking for showings", async () => {
+  assert.equal(await yesPlanet.lastDate(haifa), "2026-12-19");
+  assert.ok(calls.some((u) => u.includes("/dates/in-cinema/")) && !calls.some((u) => u.includes("/film-events/")));
+  assert.equal(await cinemaCity.lastDate((c) => c.city === "גלילות"), "2026-12-23");
+  assert.equal(await movieland.lastDate(everywhere), (await movieland.upcoming(everywhere)).map((r) => r.day).sort().at(-1));
+  assert.equal(await yesPlanet.lastDate(() => false), undefined);
 });

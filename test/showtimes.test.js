@@ -338,3 +338,106 @@ test("a cinema with two titles of one film gets an entry for each", async () => 
   const { dates } = await movieDates({ movie: BIRDS[0] }, [one(() => rows)], memory(), NOW);
   assert.deepEqual(dates[0].cinemas.map((c) => [c.movie, c.times]), [[BIRDS[0], ["17:00"]], [BIRDS[2], ["18:00"]]]);
 });
+
+// Like the real sources: a cinema in `broken` is reported to skip and its rows are left out.
+const patchy = (rows, broken) => ({
+  ...listed("a", rows),
+  upcoming: async (keep, skip) => {
+    for (const cinema of broken) skip(cinema, "down");
+    return rows.filter((r) => keep({ name: r.cinema, city: r.city }) && !broken.has(r.cinema));
+  },
+});
+
+test("movie_dates: a cinema skipped at the first checks gets its baseline when it answers, and reports only what opens later", async () => {
+  const rows = [show("א", "2026-12-25T20:00"), show("א", "2026-12-25T21:00", "פלאנט חיפה")];
+  const broken = new Set(["פלאנט חיפה"]);
+  const store = memory();
+  const check = async () => (await movieDates({ movie: "א" }, [patchy(rows, broken)], store, NOW)).opened.map((s) => [s.cinema, s.time]);
+  const first = await movieDates({ movie: "א" }, [patchy(rows, broken)], store, NOW);
+  assert.deepEqual(first.skipped, [{ chain: "a", cinema: "פלאנט חיפה", reason: "down" }]);
+  assert.deepEqual(await check(), []);
+  assert.equal(store.read()["א|"].a["~פלאנט חיפה"], 0);
+  broken.clear();
+  assert.deepEqual(await check(), []);
+  assert.ok(!("~פלאנט חיפה" in store.read()["א|"].a));
+  rows.push(show("א", "2026-12-26T20:00", "פלאנט חיפה"));
+  assert.deepEqual(await check(), [["פלאנט חיפה", "2026-12-26T20:00"]]);
+});
+
+test("movie_dates: a cinema that had nothing when first read reports its first sale", async () => {
+  const rows = [show("א", "2026-12-25T20:00")];
+  const broken = new Set(["פלאנט חיפה"]);
+  const store = memory();
+  const check = () => movieDates({ movie: "א" }, [patchy(rows, broken)], store, NOW);
+  await check();
+  broken.clear();
+  await check();
+  rows.push(show("א", "2026-12-26T20:00", "פלאנט חיפה"));
+  assert.deepEqual((await check()).opened.map((s) => s.time), ["2026-12-26T20:00"]);
+});
+
+test("movie_dates: a cinema that fails once and recovers reports nothing old", async () => {
+  const rows = [show("א", "2026-12-25T20:00"), show("א", "2026-12-25T21:00", "פלאנט חיפה")];
+  const broken = new Set();
+  const store = memory();
+  const check = () => movieDates({ movie: "א" }, [patchy(rows, broken)], store, NOW);
+  await check();
+  broken.add("פלאנט חיפה");
+  await check();
+  broken.clear();
+  assert.deepEqual((await check()).opened, []);
+});
+
+test("a skipped cinema does not hide its chain's English-title failure", async () => {
+  const src = { ...listed("t", []), titles: failing, showings: async (date, keep, skip) => (skip("פלאנט חיפה", "down"), []), upcoming: async (keep, skip) => (skip("פלאנט חיפה", "down"), []) };
+  const expected = [{ chain: "t", cinema: "פלאנט חיפה", reason: "down" }, TITLES_DOWN];
+  assert.deepEqual((await findShowtimes({ movie: "dune" }, [src], NOW)).skipped, expected);
+  assert.deepEqual((await movieDates({ movie: "dune" }, [src], memory(), NOW)).skipped, expected);
+});
+
+// A source whose rows are filed by day, and that has published up to `last`.
+const published = (name, last, rows = []) => ({
+  ...listed(name, rows),
+  showings: async (date, keep) => rows.filter((r) => r.day === date && keep({ name: r.cinema, city: r.city })),
+  lastDate: async () => last,
+});
+const note = (day, chains) => `${day} is after the last published date of some chains, so their empty answer does not mean nothing will play. Last published: ${chains}.`;
+
+test("a date after the last published one says so for each such chain, with no empty playing list", async () => {
+  const sources = [published("a", "2026-12-30"), published("b", "2027-01-03")];
+  const out = await findShowtimes({ date: "2027-01-05", movie: "א" }, sources, NOW);
+  assert.deepEqual(out, { date: "2027-01-05", showings: [], note: note("2027-01-05", "a 2026-12-30, b 2027-01-03"), skipped: [] });
+});
+
+test("a date inside the published range with no showing is a plain empty answer", async () => {
+  for (const date of ["2026-12-29", "2026-12-30"]) {
+    assert.deepEqual(await findShowtimes({ date }, [published("a", "2026-12-30")], NOW), { date, showings: [], skipped: [] });
+  }
+  assert.ok(!("note" in (await findShowtimes({ date: "2027-01-05" }, [published("a", undefined)], NOW))));
+});
+
+test("a chain past its range gets the note beside another chain's showings", async () => {
+  const sources = [published("a", "2026-12-30"), published("b", "2027-01-03", [show("א", "2027-01-01T20:00")])];
+  const out = await findShowtimes({ date: "2027-01-01" }, sources, NOW);
+  assert.deepEqual([out.showings.length, out.note], [1, note("2027-01-01", "a 2026-12-30")]);
+});
+
+test("a filter that removes everything inside the range gets no note and asks for no dates", async () => {
+  const src = { ...published("a", "2026-12-30", [show("א", "2026-12-25T20:00")]), lastDate: () => assert.fail("asked") };
+  for (const filter of [{ movie: "ב" }, { tag: "imax" }, { after: "23:00" }]) {
+    assert.ok(!("note" in (await findShowtimes({ date: "2026-12-25", ...filter }, [src], NOW))));
+  }
+});
+
+test("the last date is asked of the cinemas searched, without the skipped ones, and a failure is listed", async () => {
+  let asked;
+  const src = {
+    ...published("a", "2026-12-30"),
+    showings: async (date, keep, skip) => (keep({ name: "פלאנט אילון" }), skip("פלאנט חיפה", "down"), []),
+    lastDate: async (keep) => ((asked = ["פלאנט חיפה", "פלאנט אילון", "רב חן"].filter((n) => keep({ name: n }))), "2026-12-30"),
+  };
+  await findShowtimes({ date: "2027-01-01", where: "פלאנט" }, [src], NOW);
+  assert.deepEqual(asked, ["פלאנט אילון"]);
+  const out = await findShowtimes({ date: "2027-01-01" }, [{ ...published("a"), lastDate: failing }], NOW);
+  assert.deepEqual([out.skipped, "note" in out], [[{ chain: "a", reason: "last published date: down" }], false]);
+});
