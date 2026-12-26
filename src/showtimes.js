@@ -161,6 +161,24 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
   };
 }
 
+/**
+ * A note when `day` is after what a chain has published, where an empty answer proves nothing. Only chains that answered
+ * with no showing at all are asked: one with showings that day is inside its range. A failure to ask goes to `skipped`.
+ */
+async function pastRange(day, used, results, keep, skipped) {
+  const empty = used.filter((s, i) => results[i].value?.length === 0);
+  const asked = await Promise.allSettled(
+    empty.map(async (s) => {
+      const unread = new Set(skipped.filter((f) => f.chain === s.name).map((f) => f.cinema));
+      return s.lastDate?.((c) => keep(s.label, c) && !unread.has(c.name));
+    }),
+  );
+  skipped.push(...failures(asked, empty).map((f) => ({ ...f, reason: `last published date: ${f.reason}` })));
+  const past = asked.flatMap((r, i) => (r.value && day > r.value ? [`${empty[i].name} ${r.value}`] : []));
+  if (!past.length) return undefined;
+  return `${day} is after the last published date of some chains, so their empty answer does not mean nothing will play. Last published: ${past.join(", ")}.`;
+}
+
 export async function findShowtimes({ movie, where, near, within_km, date, chain, after, tag }, sources, now = israelNow()) {
   const day = date ?? businessDay(now);
   // An after in the small hours is the night that follows `day`; today never starts before now.
@@ -184,11 +202,15 @@ export async function findShowtimes({ movie, where, near, within_km, date, chain
     .map((s) => ({ ...tidy(s), ...(near && { km: kms.get(s.cinema) }) }));
   // No playing list here: an empty one would read as "nothing is playing".
   if (unknownPlace(where || near, matched, results)) return { date: day, showings: [], note: unknownPlaceNote({ near, chain }), skipped };
+  const past = await pastRange(day, used, results, keep, skipped);
+  const notes = [showings.length > MAX_ROWS && `${showings.length - MAX_ROWS} more showings left out; narrow with movie, where or after.`, past].filter(Boolean);
+  const playing = [...new Set(upcoming.map((s) => s.movie))].slice(0, MAX_TITLES);
   return {
     date: day,
     showings: showings.slice(0, MAX_ROWS),
-    ...(showings.length > MAX_ROWS && { note: `${showings.length - MAX_ROWS} more showings left out; narrow with movie, where or after.` }),
-    ...(movie && !showings.length && { playing: [...new Set(upcoming.map((s) => s.movie))].slice(0, MAX_TITLES) }),
+    ...(notes.length && { note: notes.join(" ") }),
+    // Past the published range an empty playing list would read as "nothing is playing".
+    ...(movie && !showings.length && !(past && !playing.length) && { playing }),
     skipped,
   };
 }

@@ -35,3 +35,4 @@ export async function upcoming(keep) {
 }
 
 export const showings = async (date, keep) => (await upcoming(keep)).filter((s) => s.day === date);
+export const lastDate = async (keep) => (await upcoming(keep)).map((s) => s.day).sort().at(-1);

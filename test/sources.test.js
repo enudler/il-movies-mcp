@@ -220,3 +220,11 @@ test("Cinema City: a page that was not understood is read again on the next ques
   page = fixture("seret-theatre.html");
   assert.equal((await cinemaCity.upcoming(glilot)).length, 8);
 });
+
+test("each chain knows its last published date, Cineworld without asking for showings", async () => {
+  assert.equal(await yesPlanet.lastDate(haifa), "2026-12-19");
+  assert.ok(calls.some((u) => u.includes("/dates/in-cinema/")) && !calls.some((u) => u.includes("/film-events/")));
+  assert.equal(await cinemaCity.lastDate((c) => c.city === "גלילות"), "2026-12-23");
+  assert.equal(await movieland.lastDate(everywhere), (await movieland.upcoming(everywhere)).map((r) => r.day).sort().at(-1));
+  assert.equal(await yesPlanet.lastDate(() => false), undefined);
+});

@@ -67,3 +67,4 @@ const week = (cinema) => {
 export const cinemas = async () => CINEMAS.map(({ chain, id, name, city, lat, lng }) => ({ chain, id, name, city, lat, lng }));
 export const upcoming = (keep, skip) => perCinema(CINEMAS.filter(keep), week, skip);
 export const showings = async (date, keep, skip) => (await upcoming(keep, skip)).filter((s) => s.day === date);
+export const lastDate = async (keep) => (await upcoming(keep)).map((s) => s.day).sort().at(-1);
