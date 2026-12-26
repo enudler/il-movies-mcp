@@ -65,7 +65,7 @@ test("Cinema City: the windows-1255 listing gives Hebrew titles, halls and speci
   const rows = await cinemaCity.upcoming(glilot);
   assert.equal(rows.length, 8);
   assert.ok(rows.every((r) => /^[\u0590-\u05ff\d\s:"'.,!?()-]+$/.test(r.movie) && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(r.time)), JSON.stringify(rows.map((r) => r.movie)));
-  assert.ok(rows.some((r) => r.tags.length) && rows.some((r) => r.hall?.startsWith("אולם")));
+  assert.ok(rows.some((r) => r.tags.length) && rows.every((r) => r.hall?.startsWith("אולם")));
   assert.equal(rows[0].book_url, "https://www.cinema-city.co.il/city/glilot");
   assert.equal(calls.length, 1);
 });
@@ -108,4 +108,32 @@ test("a booking link is passed on only when it is https on the chain's own host,
 test("an answer far larger than a feed page is refused", async () => {
   mock.method(globalThis, "fetch", async () => new Response(new Uint8Array(6 * 1024 * 1024)));
   await assert.rejects(movieland.cinemas(), /more than 5 MB/);
+});
+
+// Made-up listing markup in the shape of seret.co.il's.
+const GLILOT = { name: "סינמה סיטי גלילות", city: "גלילות", slug: "glilot" };
+const stbox = (date, hour, { note, star, notice, hall = "אולם 3" } = {}) =>
+  `<div class="stbox" title="${date}${note ? ` | ${note}` : ""}"><span class="hour">${hour}${star ? '<span style="color:red;">*</span>' : ""}</span> ` +
+  `${notice ? `<div class="specialnotice" title="${notice}">${notice}</div>` : ""}${hall ? `<span style="display:block;" title="אולם הקרנה">${hall}</span>` : ""}</div>`;
+const movieBlock = (...items) => `<a name="m1"></a><div><a href="s_movies.asp?MID=1" class="TitGreen20" title="x">סרט</a></div><div class="dayhours">${items.join(" ")}</div>`;
+const listing = (...items) => `<html><body>${movieBlock(...items)}</body></html>`;
+
+test("Cinema City: a starred hour is a showing after midnight, filed under the evening before", () => {
+  const rows = cinemaCity.parse(listing(stbox("26/12/2026", "21:00"), stbox("27/12/2026", "00:10", { star: true }), stbox("27/12/2026", "14:00")), GLILOT);
+  assert.deepEqual(rows.map((r) => [r.time, r.day, r.hall]), [
+    ["2026-12-26T21:00", "2026-12-26", "אולם 3"],
+    ["2026-12-27T00:10", "2026-12-26", "אולם 3"],
+    ["2026-12-27T14:00", "2026-12-27", "אולם 3"],
+  ]);
+});
+
+test("Cinema City: a notice between the hour and the hall loses neither the hall nor the tag", () => {
+  const specials = ["מדובב", "VIP", "לאונג'", "סינמקס"];
+  const rows = cinemaCity.parse(listing(...specials.map((note, i) => stbox("27/12/2026", "16:00", { note, notice: note, hall: `אולם ${i + 1}` }))), GLILOT);
+  assert.deepEqual(rows.map((r) => [r.hall, r.tags]), [["אולם 1", ["dubbed"]], ["אולם 2", ["vip"]], ["אולם 3", ["lounge"]], ["אולם 4", ["cinemax"]]]);
+});
+
+test("Cinema City: a showing with no hall does not borrow the next one's", () => {
+  const rows = cinemaCity.parse(listing(stbox("27/12/2026", "16:00", { hall: null }), stbox("27/12/2026", "18:00")), GLILOT);
+  assert.deepEqual(rows.map((r) => r.hall), [undefined, "אולם 3"]);
 });
