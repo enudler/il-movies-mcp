@@ -137,3 +137,57 @@ test("Cinema City: a showing with no hall does not borrow the next one's", () =>
   const rows = cinemaCity.parse(listing(stbox("27/12/2026", "16:00", { hall: null }), stbox("27/12/2026", "18:00")), GLILOT);
   assert.deepEqual(rows.map((r) => r.hall), [undefined, "אולם 3"]);
 });
+
+// TID 112 answers with the fixture; `other` answers every other cinema's page.
+const onlyGlilot = (other) =>
+  mock.method(globalThis, "fetch", async (url) => {
+    calls.push(String(url));
+    return /TID=112$/.test(url) ? new Response(fixture("seret-theatre.html")) : other();
+  });
+const down = () => new Response("", { status: 503 });
+const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+test("Cinema City: a cinema that fails is named under skipped and the others answer", async () => {
+  for (const [other, reason] of [[down, /answered 503/], [timeout, /timeout/]]) {
+    clearCache();
+    onlyGlilot(other);
+    const out = await findShowtimes({ date: "2026-12-20" }, [cinemaCity], "2026-12-19T10:00");
+    assert.ok(out.showings.length && out.showings.every((s) => s.cinema === "סינמה סיטי גלילות"));
+    assert.equal(out.skipped.length, 7);
+    assert.ok(out.skipped.every((s) => s.chain === "cinema_city" && s.cinema.startsWith("סינמה סיטי ") && s.cinema !== "סינמה סיטי גלילות" && reason.test(s.reason)));
+  }
+});
+
+test("Cinema City: when every cinema fails the chain is listed once, and the page is asked for again next time", async () => {
+  mock.method(globalThis, "fetch", async (url) => {
+    calls.push(String(url));
+    return down();
+  });
+  for (let i = 0; i < 2; i++) {
+    const out = await findShowtimes({ date: "2026-12-20" }, [cinemaCity], "2026-12-19T10:00");
+    assert.deepEqual(out.skipped, [{ chain: "cinema_city", reason: "www.seret.co.il answered 503" }]);
+  }
+  assert.equal(calls.length, 16);
+});
+
+test("Cineworld: a cinema whose showings or dates fail is skipped alone", async () => {
+  const cinemas = [{ id: "1", displayName: "א", addressInfo: {} }, { id: "2", displayName: "ב", addressInfo: {} }];
+  let broken;
+  mock.method(globalThis, "fetch", async (url) => {
+    if (broken.test(url)) return down();
+    if (/cinemas\/with-event/.test(url)) return Response.json({ body: { cinemas } });
+    if (/dates\/in-cinema/.test(url)) return Response.json({ body: { dates: ["2026-12-19"] } });
+    return new Response(fixture("planet-day.json"));
+  });
+  const run = async (failing, ask) => {
+    clearCache();
+    broken = failing;
+    const lost = [];
+    const rows = await ask((cinema, reason) => lost.push([cinema, reason]));
+    assert.deepEqual(lost, [["ב", "www.planetcinema.co.il answered 503"]]);
+    assert.deepEqual([...new Set(rows.map((r) => r.cinema))], ["א"]);
+  };
+  await run(/film-events\/in-cinema\/2\//, (skip) => yesPlanet.showings("2026-12-19", everywhere, skip));
+  await run(/film-events\/in-cinema\/2\//, (skip) => yesPlanet.upcoming(everywhere, skip));
+  await run(/dates\/in-cinema\/2\//, (skip) => yesPlanet.upcoming(everywhere, skip));
+});

@@ -1,5 +1,5 @@
 import { businessDay } from "../showtimes.js";
-import { cached, get } from "./http.js";
+import { cached, get, perCinema } from "./http.js";
 
 export const name = "cinema_city";
 export const label = "Cinema City סינמה סיטי";
@@ -59,5 +59,5 @@ const week = (cinema) => {
 };
 
 export const cinemas = async () => CINEMAS.map(({ chain, id, name, city, lat, lng }) => ({ chain, id, name, city, lat, lng }));
-export const upcoming = async (keep) => (await Promise.all(CINEMAS.filter(keep).map(week))).flat();
-export const showings = async (date, keep) => (await upcoming(keep)).filter((s) => s.day === date);
+export const upcoming = (keep, skip) => perCinema(CINEMAS.filter(keep), week, skip);
+export const showings = async (date, keep, skip) => (await upcoming(keep, skip)).filter((s) => s.day === date);

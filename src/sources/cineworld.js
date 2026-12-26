@@ -1,4 +1,4 @@
-import { getJson, linkOn } from "./http.js";
+import { getJson, linkOn, perCinema } from "./http.js";
 
 const FORMAT = /^(2d|3d|imax|4dx|vip|screenx|dubbed|subbed)$/;
 const HOUR_MS = 3_600_000;
@@ -51,17 +51,15 @@ function chain(name, label, base, tenant) {
     (await getJson(`${api}/films/until/${until()}?attr=&lang=he_IL`, HOUR_MS)).body.films.map((f) => ({ movie: f.name, aka: slugWords(f.link) }));
 
   const wanted = async (keep) => (await cinemas()).filter(keep);
-  const showings = async (date, keep) => (await Promise.all((await wanted(keep)).map((c) => day(c, date)))).flat();
+  const showings = async (date, keep, skip) => perCinema(await wanted(keep), (c) => day(c, date), skip);
 
   // The feed has no "dates of one film" call: every open date of each cinema is read, about 6 dates a cinema.
-  async function upcoming(keep) {
-    const perCinema = await Promise.all(
-      (await wanted(keep)).map(async (c) => {
-        const { body } = await getJson(`${api}/dates/in-cinema/${c.id}/until/${until()}?attr=&lang=he_IL`);
-        return Promise.all(body.dates.map((date) => day(c, date)));
-      }),
-    );
-    return perCinema.flat(2);
+  async function upcoming(keep, skip) {
+    const all = async (c) => {
+      const { body } = await getJson(`${api}/dates/in-cinema/${c.id}/until/${until()}?attr=&lang=he_IL`);
+      return (await Promise.all(body.dates.map((date) => day(c, date)))).flat();
+    };
+    return perCinema(await wanted(keep), all, skip);
   }
 
   return { name, label, cinemas, showings, upcoming, titles };
