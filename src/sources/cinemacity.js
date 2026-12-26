@@ -1,5 +1,6 @@
 import { businessDay } from "../showtimes.js";
 import { cached, get } from "./http.js";
+import { dubbing } from "./lang.js";
 
 export const name = "cinema_city";
 export const label = "Cinema City סינמה סיטי";
@@ -19,7 +20,7 @@ const CINEMAS = [
   { tid: 240, city: "אשדוד", slug: "ashdod", lat: 31.79, lng: 34.65 },
 ].map((c) => ({ ...c, chain: name, id: String(c.tid), name: `סינמה סיטי ${c.city}` }));
 
-const TAGS = [[/מדובב/, "dubbed"], [/לאונג/, "lounge"], [/VIP/i, "vip"], [/סינמקס/, "cinemax"], [/תלת|3D/i, "3d"]];
+const TAGS = [[/לאונג/, "lounge"], [/VIP/i, "vip"], [/סינמקס/, "cinemax"], [/תלת|3D/i, "3d"]];
 const SHOW = /class="stbox" title="(\d\d)\/(\d\d)\/(\d{4})(?: \| ([^"]*))?"><span class="hour">(\d\d:\d\d)<\/span>(?:\s*<span[^>]*title="אולם הקרנה">([^<]*)<)?/g;
 
 export function parse(html, cinema) {
@@ -33,7 +34,7 @@ export function parse(html, cinema) {
       time: `${yyyy}-${mm}-${dd}T${hour}`,
       day: businessDay(`${yyyy}-${mm}-${dd}T${hour}`),
       ...(hall && { hall: hall.trim() }),
-      tags: TAGS.filter(([re]) => re.test(note)).map(([, tag]) => tag),
+      tags: [...dubbing(note), ...TAGS.filter(([re]) => re.test(note)).map(([, tag]) => tag)],
       book_url: `https://www.cinema-city.co.il/city/${cinema.slug}`,
     }));
   });

@@ -54,7 +54,7 @@ test("Movieland: tags, and its midnight show files under the evening before", as
   const rows = await movieland.showings("2026-12-19", everywhere);
   const midnight = rows.find((r) => r.time === "2026-12-20T00:00");
   assert.deepEqual([midnight.cinema, midnight.day], ["מובילנד נתניה", "2026-12-19"]);
-  assert.deepEqual(rows.find((r) => r.cinema === "מובילנד בת ים").tags, ["2d", "vip"]);
+  assert.deepEqual(rows.find((r) => r.cinema === "מובילנד בת ים").tags, ["2d", "vip", "original"]);
   const dubbed = (await movieland.upcoming(everywhere)).find((r) => r.tags.includes("dubbed"));
   assert.deepEqual([dubbed.language, dubbed.minutes > 0], ["מדובב לעברית, כתוביות בעברית", true]);
   assert.deepEqual((await movieland.cinemas()).map((c) => c.city).sort(), ["בת ים", "הצוק ת\"א", "חיפה", "נתניה", "עפולה"]);
@@ -108,4 +108,44 @@ test("a booking link is passed on only when it is https on the chain's own host,
 test("an answer far larger than a feed page is refused", async () => {
   mock.method(globalThis, "fetch", async () => new Response(new Uint8Array(6 * 1024 * 1024)));
   await assert.rejects(movieland.cinemas(), /more than 5 MB/);
+});
+
+const feed = (body) => mock.method(globalThis, "fetch", async () => Response.json(body));
+
+test("Yes Planet and Rav Hen: light VIP halls, dubbing language and original", async () => {
+  const cases = [
+    [{ attributeIds: ["2d", "vip-light"] }, ["2d", "vip"]],
+    [{ attributeIds: ["vip", "vip-light"] }, ["vip"]],
+    [{ attributeIds: ["dubbed", "dubbed-lang-ru"] }, ["dubbed", "dubbed_ru"]],
+    [{ attributeIds: [], languages: { original: ["en"], dubbed: ["he"] } }, ["dubbed", "dubbed_he"]],
+    [{ attributeIds: ["original"] }, ["original"]],
+    [{ attributeIds: ["2d"], languages: { original: ["en"], dubbed: [] } }, ["2d"]],
+  ];
+  const events = cases.map(([event]) => ({ filmId: "f", eventDateTime: "2026-12-19T20:00:00", businessDay: "2026-12-19", ...event }));
+  for (const source of [yesPlanet, ravHen]) {
+    clearCache();
+    feed({ body: { cinemas: [{ id: "1", displayName: "x" }], films: [{ id: "f", name: "א" }], events } });
+    assert.deepEqual((await source.showings("2026-12-19", everywhere)).map((r) => r.tags), cases.map(([, tags]) => tags));
+  }
+});
+
+test("Movieland: dubbing language from SiteGroup, original only for subtitles without dubbing", async () => {
+  const cases = [
+    [true, "מדובב לעברית, כתוביות בעברית", ["2d", "dubbed", "dubbed_he"]],
+    [true, "מדובב לרוסית", ["2d", "dubbed", "dubbed_ru"]],
+    [true, "מדובב", ["2d", "dubbed"]],
+    [true, "", ["2d", "dubbed"]],
+    [false, " כתוביות בעברית", ["2d", "original"]],
+    [false, "", ["2d"]],
+    [false, undefined, ["2d"]],
+  ];
+  feed([{ Name: "א", Dates: cases.map(([Dubbed, SiteGroup]) => ({ TheaterId: 1, TheaterName: "x", Date: "2026-12-19T20:00:00", Dubbed, SiteGroup })) }]);
+  assert.deepEqual((await movieland.upcoming(everywhere)).map((r) => r.tags), cases.map(([, , tags]) => tags));
+});
+
+test("Cinema City: a bare dubbing note gives no language", () => {
+  const rows = cinemaCity.parse(new TextDecoder("windows-1255").decode(fixture("seret-theatre.html")), { name: "x" });
+  const dubbed = rows.filter((r) => r.tags.includes("dubbed"));
+  assert.ok(dubbed.length);
+  assert.ok(rows.every((r) => !r.tags.some((t) => ["dubbed_he", "dubbed_ru", "original"].includes(t))));
 });

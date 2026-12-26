@@ -5,6 +5,16 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const slugWords = (link) => link?.match(/\/films\/([^/]+)\//)?.[1].replaceAll("-", " ");
 
+function tagsOf({ attributeIds, languages }) {
+  const tags = new Set(attributeIds.map((a) => (a === "vip-light" ? "vip" : a)).filter((a) => FORMAT.test(a)));
+  for (const code of ["he", "ru"]) {
+    if (attributeIds.includes(`dubbed-lang-${code}`) || languages?.dubbed?.includes(code)) tags.add("dubbed").add(`dubbed_${code}`);
+  }
+  // Only the attribute: languages.original is the film's own language, filled on every showing.
+  if (attributeIds.includes("original")) tags.add("original");
+  return [...tags];
+}
+
 /** Yes Planet and Rav Hen run the same site software under different hosts and tenant ids. */
 function chain(name, label, base, tenant) {
   const api = `${base}/data-api-service/v1/quickbook/${tenant}`;
@@ -37,7 +47,7 @@ function chain(name, label, base, tenant) {
         time: e.eventDateTime.slice(0, 16),
         day: e.businessDay,
         hall: e.auditorium,
-        tags: e.attributeIds.filter((a) => FORMAT.test(a)),
+        tags: tagsOf(e),
         sold_out: e.soldOut,
         seats_free_pct: e.availabilityRatio == null ? undefined : Math.round(e.availabilityRatio * 100),
         // The plain bookingLink answers 404 to a browser; the launch link is the one the site's own buttons use.
