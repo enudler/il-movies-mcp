@@ -1,5 +1,5 @@
 import { businessDay } from "../showtimes.js";
-import { cached, get } from "./http.js";
+import { cached, get, perCinema } from "./http.js";
 
 export const name = "cinema_city";
 export const label = "Cinema City סינמה סיטי";
@@ -20,23 +20,41 @@ const CINEMAS = [
 ].map((c) => ({ ...c, chain: name, id: String(c.tid), name: `סינמה סיטי ${c.city}` }));
 
 const TAGS = [[/מדובב/, "dubbed"], [/לאונג/, "lounge"], [/VIP/i, "vip"], [/סינמקס/, "cinemax"], [/תלת|3D/i, "3d"]];
-const SHOW = /class="stbox" title="(\d\d)\/(\d\d)\/(\d{4})(?: \| ([^"]*))?"><span class="hour">(\d\d:\d\d)<\/span>(?:\s*<span[^>]*title="אולם הקרנה">([^<]*)<)?/g;
+// Loose on purpose: every stbox item on the page, understood or not.
+const ITEM = /(?=<div[^>]*class="(?:[^"]*\s)?stbox[\s"])/g;
+// A showing after midnight has a star inside its hour. The date in the title is the calendar date.
+const SHOW = /^<div class="stbox" title="(\d\d)\/(\d\d)\/(\d{4})(?: \| ([^"]*))?"><span class="hour">(\d\d:\d\d)(?:\s*<span[^>]*>\*<\/span>)?\s*<\/span>/;
+// Searched anywhere in the item: special showings have a notice block between the hour and the hall.
+const HALL = /title="אולם הקרנה">([^<]*)</;
 
+/** Every showing on the page. Throws unless all of them were read: a blocked or changed page must not look like "no shows". */
 export function parse(html, cinema) {
-  return html.split('<a name="m').slice(1).flatMap((block) => {
+  const rows = html.split('<a name="m').slice(1).flatMap((block) => {
     const movie = block.match(/class="TitGreen20"[^>]{0,300}>([^<]{1,200})</)?.[1].trim();
-    return [...block.matchAll(SHOW)].map(([, dd, mm, yyyy, note = "", hour, hall]) => ({
-      chain: name,
-      cinema: cinema.name,
-      city: cinema.city,
-      movie,
-      time: `${yyyy}-${mm}-${dd}T${hour}`,
-      day: businessDay(`${yyyy}-${mm}-${dd}T${hour}`),
-      ...(hall && { hall: hall.trim() }),
-      tags: TAGS.filter(([re]) => re.test(note)).map(([, tag]) => tag),
-      book_url: `https://www.cinema-city.co.il/city/${cinema.slug}`,
-    }));
+    // The first piece is what stands before the block's first item.
+    return block.split(ITEM).slice(1).flatMap((item) => {
+      const show = item.match(SHOW);
+      if (!show || !movie) return [];
+      const [, dd, mm, yyyy, note = "", hour] = show;
+      const hall = item.match(HALL)?.[1].trim();
+      return {
+        chain: name,
+        cinema: cinema.name,
+        city: cinema.city,
+        movie,
+        time: `${yyyy}-${mm}-${dd}T${hour}`,
+        day: businessDay(`${yyyy}-${mm}-${dd}T${hour}`),
+        ...(hall && { hall }),
+        tags: TAGS.filter(([re]) => re.test(note)).map(([, tag]) => tag),
+        book_url: `https://www.cinema-city.co.il/city/${cinema.slug}`,
+      };
+    });
   });
+  // Counted over the whole page, so an item outside any movie block is missed by the rows and noticed here.
+  const items = html.match(ITEM)?.length ?? 0;
+  if (!items) throw new Error(`${cinema.name}: no showings found on seret.co.il's page (blocked or changed)`);
+  if (rows.length !== items) throw new Error(`${cinema.name}: read ${rows.length} of ${items} showings on seret.co.il's page`);
+  return rows;
 }
 
 // One page holds a cinema's whole week, and it is someone else's site: 15 minutes between reads of the same page.
@@ -47,5 +65,6 @@ const week = (cinema) => {
 };
 
 export const cinemas = async () => CINEMAS.map(({ chain, id, name, city, lat, lng }) => ({ chain, id, name, city, lat, lng }));
-export const upcoming = async (keep) => (await Promise.all(CINEMAS.filter(keep).map(week))).flat();
-export const showings = async (date, keep) => (await upcoming(keep)).filter((s) => s.day === date);
+export const upcoming = (keep, skip) => perCinema(CINEMAS.filter(keep), week, skip);
+export const showings = async (date, keep, skip) => (await upcoming(keep, skip)).filter((s) => s.day === date);
+export const lastDate = async (keep) => (await upcoming(keep)).map((s) => s.day).sort().at(-1);

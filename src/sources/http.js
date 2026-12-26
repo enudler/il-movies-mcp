@@ -15,6 +15,17 @@ export function cached(key, ttlMs, load) {
   return value;
 }
 
+/** Rows of every cinema that answers; each that fails goes to `skip`. Throws the first error when none answers. */
+export async function perCinema(cinemas, load, skip) {
+  const results = await Promise.allSettled(cinemas.map((c) => load(c)));
+  if (results.length && results.every((r) => r.status === "rejected")) throw results[0].reason;
+  return results.flatMap((r, i) => {
+    if (r.status === "fulfilled") return r.value;
+    skip?.(cinemas[i].name, String(r.reason?.message ?? r.reason));
+    return [];
+  });
+}
+
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** The body as bytes; an answer larger than any real feed page is refused instead of read into memory. */

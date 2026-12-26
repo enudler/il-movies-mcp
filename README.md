@@ -131,7 +131,8 @@ Risky switches: none. No tool books, holds, pays or changes anything at a cinema
 Good to know:
 - A show that starts before 05:00 is listed under the evening before.
 - `near` is a point as `lat,lng`; cinemas within `within_km` (20 by default) are kept and each answer carries `km`, a straight-line distance. The point is only compared with the cinema list inside the server: it is not stored and not sent to any site. Cinema City and Movieland positions are hand-listed, good to about a kilometre.
-- `find_showtimes` returns at most 120 showings and says how many it left out. When a title finds nothing, `playing` lists what is showing. A chain that did not answer is listed under `skipped`, and the others still answer.
+- `find_showtimes` returns at most 120 showings and says how many it left out. When a title finds nothing, `playing` lists what is showing. A chain that did not answer is listed under `skipped`, and the others still answer. A single cinema that could not be read is listed there with its `cinema` name, so its absence from the answer proves nothing; this goes for `movie_dates` too.
+- For a date after the last one a chain has published, `find_showtimes` adds a `note` with each such chain's last date: its empty answer does not mean nothing will play.
 - `movie_dates` notices a new date only when it is called. Its first call for a movie and place records what is already on sale and reports none of it; later calls report what appeared since. Keep `opened_within_hours` a bit longer than the gap between scheduled runs. Asking again inside that window gives the same answer. A call that finds nothing while a chain's English titles cannot be read records nothing and names that chain under `skipped`.
 - Showtime answers are kept in memory for 5 minutes, seret.co.il pages for 15, the film list (English titles) for an hour and the cinema lists for a day, so something new can take that long to appear.
 

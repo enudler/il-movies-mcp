@@ -38,8 +38,9 @@ async function aliases(sources) {
 // A search that found nothing proves nothing when English titles could not be read. They cannot change a search with Hebrew words only.
 const isBlind = (movie, found, failed) => !found && failed.length > 0 && (/[a-z]/i.test(movie) || !/[א-ת]/.test(movie));
 
+// Only a whole chain that failed hides its title failure; one skipped cinema says nothing about the titles.
 function withTitleFailures(skipped, failed) {
-  const listed = new Set(skipped.map((s) => s.chain));
+  const listed = new Set(skipped.filter((s) => !s.cinema).map((s) => s.chain));
   return [...skipped, ...failed.filter((f) => !listed.has(f.chain)).map((f) => ({ ...f, reason: `English titles: ${f.reason}` }))];
 }
 
@@ -68,6 +69,8 @@ export function place({ where, near, within_km = 20 }) {
 // A chain that failed may be the one with the cinema, so only a full answer can say the place is unknown.
 const unknownPlace = (asked, matched, results) => Boolean(asked) && !matched && results.every((r) => r.status === "fulfilled");
 const failures = (results, used) => results.flatMap((r, i) => (r.status === "rejected" ? [{ chain: used[i].name, reason: String(r.reason?.message ?? r.reason) }] : []));
+// A source reports each cinema it could not read through this, and answers with the rest.
+const skipInto = (list, chain) => (cinema, reason) => list.push({ chain, cinema, reason });
 const tidy = ({ aka, day, sold_out, ...rest }) => ({ ...rest, ...(sold_out && { sold_out }) });
 const HOUR_MS = 3_600_000;
 const BASELINE = 0;
@@ -91,19 +94,21 @@ const inTurn = (work) => (turn = turn.then(work, work));
  * Every date the movie can be booked for, and the date and cinema pairs first seen in the last `opened_within_hours`.
  * `store` keeps when each pair was first seen: { [search]: { [chain]: { "date|cinema": ms } } }. What a chain already sold on
  * the first check of a search is its baseline and is never reported; a chain that failed then gets its baseline when it first answers.
+ * So does a single cinema: until it answers, the chain's map holds "~cinema" for it.
  * Nothing is noted when the search found nothing while a source of English titles failed.
  */
 export async function movieDates({ movie, where, chain, opened_within_hours = 24 }, sources, store, now = israelNow()) {
   const used = sources.filter((s) => !chain || s.name === chain);
   const inPlace = where ? matcher(where) : () => true;
   let matched = false;
+  const lost = [];
   const results = await Promise.allSettled(
     used.map((s) =>
       s.upcoming((c) => {
         const ok = inPlace(s.label, c.name, c.city);
         matched ||= ok;
         return ok;
-      }),
+      }, skipInto(lost, s.name)),
     ),
   );
   const { known, failed } = await aliases(sources);
@@ -123,10 +128,15 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
     const found = results.flatMap((r, i) => {
       if (r.status === "rejected") return [];
       const live = r.value.filter((s) => wanted.has(s) && s.time >= now);
-      const known = search[used[i].name];
+      const chain = used[i].name;
+      const known = search[chain];
       const seen = { ...known };
-      for (const s of live) seen[idOf(s)] ??= known ? nowMs : BASELINE;
-      search[used[i].name] = seen;
+      const unread = new Set(lost.filter((l) => l.chain === chain).map((l) => `~${l.cinema}`));
+      if (!known) for (const marker of unread) seen[marker] = BASELINE;
+      for (const s of live) seen[idOf(s)] ??= known && !(`~${s.cinema}` in known) ? nowMs : BASELINE;
+      // A cinema that was read now, even with nothing on sale, has its baseline.
+      for (const id of Object.keys(seen)) if (id.startsWith("~") && !unread.has(id)) delete seen[id];
+      search[chain] = seen;
       return live.map((s) => ({ ...s, first_seen: seen[idOf(s)] }));
     });
     // By evening, not calendar day: a show at 01:30 keeps its note until it has started.
@@ -147,8 +157,26 @@ export async function movieDates({ movie, where, chain, opened_within_hours = 24
     opened: opened.slice(0, MAX_ROWS).map(({ first_seen, ...s }) => tidy(s)),
     ...(opened.length > MAX_ROWS && { note: `${opened.length - MAX_ROWS} more newly opened showings left out; narrow with where.` }),
     ...(unknownPlace(where, matched, results) && { note: unknownPlaceNote({ chain }) }),
-    skipped: blind ? withTitleFailures(failures(results, used), failed) : failures(results, used),
+    skipped: blind ? withTitleFailures([...failures(results, used), ...lost], failed) : [...failures(results, used), ...lost],
   };
+}
+
+/**
+ * A note when `day` is after what a chain has published, where an empty answer proves nothing. Only chains that answered
+ * with no showing at all are asked: one with showings that day is inside its range. A failure to ask goes to `skipped`.
+ */
+async function pastRange(day, used, results, keep, skipped) {
+  const empty = used.filter((s, i) => results[i].value?.length === 0);
+  const asked = await Promise.allSettled(
+    empty.map(async (s) => {
+      const unread = new Set(skipped.filter((f) => f.chain === s.name).map((f) => f.cinema));
+      return s.lastDate?.((c) => keep(s.label, c) && !unread.has(c.name));
+    }),
+  );
+  skipped.push(...failures(asked, empty).map((f) => ({ ...f, reason: `last published date: ${f.reason}` })));
+  const past = asked.flatMap((r, i) => (r.value && day > r.value ? [`${empty[i].name} ${r.value}`] : []));
+  if (!past.length) return undefined;
+  return `${day} is after the last published date of some chains, so their empty answer does not mean nothing will play. Last published: ${past.join(", ")}.`;
 }
 
 export async function findShowtimes({ movie, where, near, within_km, date, chain, after, tag }, sources, now = israelNow()) {
@@ -160,21 +188,29 @@ export async function findShowtimes({ movie, where, near, within_km, date, chain
   const { keep, km } = place({ where, near, within_km });
   const kms = new Map();
   let matched = false;
-  const results = await Promise.allSettled(used.map((s) => s.showings(day, (c) => keep(s.label, c) && ((matched = true), kms.set(c.name, km(c)), true))));
+  const lost = [];
+  const results = await Promise.allSettled(
+    used.map((s) => s.showings(day, (c) => keep(s.label, c) && ((matched = true), kms.set(c.name, km(c)), true), skipInto(lost, s.name))),
+  );
   const upcoming = results.flatMap((r) => r.value ?? []).filter((s) => s.time >= from && (!tag || s.tags.includes(tag.toLowerCase())));
   const { known, failed } = movie ? await aliases(sources) : { known: [], failed: [] };
   const named = movie ? byTitle(upcoming, movie, known) : upcoming;
-  const skipped = isBlind(movie, named.length, failed) ? withTitleFailures(failures(results, used), failed) : failures(results, used);
+  const unread = [...failures(results, used), ...lost];
+  const skipped = isBlind(movie, named.length, failed) ? withTitleFailures(unread, failed) : unread;
   const showings = named
     .sort((a, b) => a.time.localeCompare(b.time) || a.cinema.localeCompare(b.cinema))
     .map((s) => ({ ...tidy(s), ...(near && { km: kms.get(s.cinema) }) }));
   // No playing list here: an empty one would read as "nothing is playing".
   if (unknownPlace(where || near, matched, results)) return { date: day, showings: [], note: unknownPlaceNote({ near, chain }), skipped };
+  const past = await pastRange(day, used, results, keep, skipped);
+  const notes = [showings.length > MAX_ROWS && `${showings.length - MAX_ROWS} more showings left out; narrow with movie, where or after.`, past].filter(Boolean);
+  const playing = [...new Set(upcoming.map((s) => s.movie))].slice(0, MAX_TITLES);
   return {
     date: day,
     showings: showings.slice(0, MAX_ROWS),
-    ...(showings.length > MAX_ROWS && { note: `${showings.length - MAX_ROWS} more showings left out; narrow with movie, where or after.` }),
-    ...(movie && !showings.length && { playing: [...new Set(upcoming.map((s) => s.movie))].slice(0, MAX_TITLES) }),
+    ...(notes.length && { note: notes.join(" ") }),
+    // Past the published range an empty playing list would read as "nothing is playing".
+    ...(movie && !showings.length && !(past && !playing.length) && { playing }),
     skipped,
   };
 }

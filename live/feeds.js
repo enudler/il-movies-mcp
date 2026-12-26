@@ -16,7 +16,9 @@ for (const source of SOURCES.filter((s) => !only || only.includes(s.name))) {
     const unplaced = cinemas.filter((c) => !(c.lat > 29 && c.lat < 34 && c.lng > 34 && c.lng < 36)).map((c) => c.name);
     assert.deepEqual(unplaced, [], "cinemas with no place in Israel: add coordinates");
 
-    const rows = await source.showings(tomorrow, everywhere);
+    const skipped = [];
+    const skip = (cinema, reason) => skipped.push(`${cinema}: ${reason}`);
+    const rows = await source.showings(tomorrow, everywhere, skip);
     assert.ok(rows.length >= 10, `only ${rows.length} showings tomorrow`);
     for (const r of rows) {
       assert.match(r.time, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/);
@@ -26,7 +28,8 @@ for (const source of SOURCES.filter((s) => !only || only.includes(s.name))) {
     }
     assert.ok(new Set(rows.map((r) => r.cinema)).size >= 2, "one cinema only");
 
-    const days = new Set((await source.upcoming((c) => c.name === cinemas[0].name)).map((r) => r.day));
+    const days = new Set((await source.upcoming((c) => c.name === cinemas[0].name, skip)).map((r) => r.day));
     assert.ok(days.size >= 2, `upcoming covers ${days.size} day(s)`);
+    assert.deepEqual(skipped, [], "cinemas that could not be read");
   });
 }
